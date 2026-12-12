@@ -151,7 +151,8 @@ export async function runTool(user: AuthUser, name: string, args: unknown = {}):
 
 /** JSON Schema (draft-07) generated from the same zod schema that validates the call — they cannot drift apart. */
 export function toolInputSchema(s: z.ZodTypeAny): Record<string, unknown> {
-  const { $schema: _s, ...schema } = zodToJsonSchema(s, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;
+  const schema = zodToJsonSchema(s, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;
+  delete schema.$schema;
   return { type: "object", properties: {}, ...schema };
 }
 

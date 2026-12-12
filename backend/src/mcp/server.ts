@@ -37,8 +37,9 @@ const proposeInput = z
   .refine((v) => v.doctorId || v.departmentId, "doctorId or departmentId is required");
 
 const schemaOf = (s: z.ZodTypeAny) => {
-  const { $schema: _s, ...rest } = zodToJsonSchema(s, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;
-  return { type: "object", properties: {}, ...rest };
+  const schema = zodToJsonSchema(s, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;
+  delete schema.$schema;
+  return { type: "object", properties: {}, ...schema };
 };
 
 class ApiCallError extends Error {
