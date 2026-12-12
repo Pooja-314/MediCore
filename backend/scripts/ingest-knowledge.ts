@@ -8,13 +8,18 @@
  *   npm run knowledge:ingest -- --reindex   # after changing the embedding model
  */
 import "dotenv/config";
+import { existsSync } from "fs";
 import path from "path";
 import { loadKnowledgeDir } from "../src/modules/knowledge/documents";
 import { ingestDocument } from "../src/modules/knowledge/knowledge.service";
 import { safeDbLabel } from "../src/utils/db-safety";
 import { prisma } from "../src/lib/prisma";
 
-export async function ingestKnowledgeDir(dir = path.resolve(__dirname, "../../knowledge"), reindex = false) {
+export async function ingestKnowledgeDir(dir = path.resolve(__dirname, "../knowledge"), reindex = false) {
+  if (!existsSync(dir)) {
+    console.warn(`Knowledge folder ${dir} not found — skipping ingestion`);
+    return [];
+  }
   const docs = loadKnowledgeDir(dir);
   const results = [];
   for (const d of docs) results.push(await ingestDocument(d, undefined, { reindex }));

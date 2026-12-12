@@ -91,7 +91,8 @@ class MockProvider:
             nxt = "; ".join(f"{a['start'][:16].replace('T', ' ')} UTC – {a['department']} ({a['doctor']})" for a in pend[:3])
             text = f"There are {_n(s.get('pendingAppointments'))} pending appointments." + (f" Next: {nxt}." if nxt else "")
         elif intent == "PATIENT_COUNT":
-            text = f"{_n(s.get('totalPatients'))} patients are registered in your visible scope."
+            total = s.get("totalPatients")
+            text = "You have one patient record — your own." if s.get("scope") == "own" else f"{_n(total)} patient{'' if total == 1 else 's'} are registered in your visible scope."
         elif intent == "LAB_BACKLOG":
             bs = ", ".join(f"{k.replace('_', ' ').lower()}: {v}" for k, v in lab.get("byStatus", {}).items()) or "none"
             urgent = lab.get("byPriority", {}).get("STAT", 0) + lab.get("byPriority", {}).get("URGENT", 0)
@@ -107,9 +108,11 @@ class MockProvider:
             text = " ".join(parts) or "No operational data is available for your role."
         elif intent == "UTILIZATION":
             text = (
-                f"Over the last {util.get('period_days', util.get('periodDays', 30))} days: utilization {util.get('utilization_rate', 'n/a')}%, "
-                f"completion {util.get('completion_rate', util.get('completionRate'))}%, cancellation {util.get('cancellation_rate', util.get('cancellationRate'))}%, "
-                f"no-show {util.get('no_show_rate', util.get('noShowRate'))}%."
+                f"Over the last {util.get('period_days', util.get('periodDays', 30))} days: "
+                f"{util.get('total_appointments', util.get('total', 'n/a'))} appointments, "
+                f"completion rate {util.get('completion_rate', util.get('completionRate'))}%, "
+                f"cancellation rate {util.get('cancellation_rate', util.get('cancellationRate'))}%, "
+                f"no-show rate {util.get('no_show_rate', util.get('noShowRate'))}%."
             )
         elif intent == "KNOWLEDGE":
             text = extractive_answer(question, context.get("knowledge_passages", []))
@@ -122,37 +125,79 @@ class MockProvider:
 
 NO_EVIDENCE = "I could not find this in the approved MediCore documents."
 _WORD = re.compile(r"[a-z0-9]+")
-_STOP = {"the", "a", "an", "is", "are", "of", "to", "in", "for", "and", "or", "what", "how", "do", "does", "i", "can", "my", "our", "on", "be", "with", "who", "when", "which", "it", "we", "should"}
+_STOP = {
+    "the",
+    "a",
+    "an",
+    "is",
+    "are",
+    "of",
+    "to",
+    "in",
+    "for",
+    "and",
+    "or",
+    "what",
+    "how",
+    "do",
+    "does",
+    "i",
+    "can",
+    "my",
+    "our",
+    "on",
+    "be",
+    "with",
+    "who",
+    "when",
+    "which",
+    "it",
+    "we",
+    "should",
+    "policy",
+    "procedure",
+    "patient",
+    "long",
+    "late",
+}
 
 
 def _terms(text: str) -> set[str]:
-    return {w for w in _WORD.findall(text.lower()) if w not in _STOP and len(w) > 2}
+    out = set()
+    for w in _WORD.findall(text.lower()):
+        if w in _STOP or len(w) <= 2:
+            continue
+        if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+            w = w[:-1]
+        out.add(w[:6])
+    return out
 
 
 def extractive_answer(question: str, passages: list[dict]) -> str:
-    """Deterministic grounded answer: the passage sentences that best overlap the question, each cited [n]."""
+    """Deterministic grounded answer (mock generator), mirroring the backend's extractive fallback:
+    use only passages close to the best one, pick the sentences that best overlap the question, cite each [n]."""
     q = _terms(question)
-    scored: list[tuple[float, int, str]] = []
-    for p in passages:
-        for sent in re.split(r"(?<=[.!?])\s+|\n+", str(p.get("text", ""))):
-            sent = sent.strip(" -*#")
+    if not passages:
+        return NO_EVIDENCE
+    best_score = max(float(p.get("score", 1.0)) for p in passages)
+    strong = [p for p in passages if float(p.get("score", 1.0)) >= best_score * 0.8]
+    scored: list[tuple[float, int, int, str]] = []
+    order = 0
+    for p in strong:
+        for raw in re.split(r"(?<=[.!?])\s+|\n+", re.sub(r"(?m)^#.*$", " ", str(p.get("text", "")))):
+            sent = " ".join(raw.split()).strip(" -*")
+            if len(sent) < 25 or sent == p.get("title") or sent[0].islower():
+                continue  # skip title lines and chunk-overlap fragments that start mid-sentence
             terms = _terms(sent)
-            if len(sent) < 25 or not terms:
-                continue
-            overlap = len(q & terms)
-            if overlap:
-                scored.append((overlap / (len(q) or 1), int(p.get("ref", 0)), sent))
+            overlap = len(q & terms) / (len(q) or 1)
+            if overlap > 0:
+                scored.append((overlap, int(p.get("ref", 0)), order, sent))
+            order += 1
     if not scored:
         return NO_EVIDENCE
-    scored.sort(key=lambda x: -x[0])
-    picked, seen = [], set()
-    for _, ref, sent in scored:
-        if sent not in seen:
-            picked.append(f"{sent.rstrip('.')} [{ref}].")
-            seen.add(sent)
-        if len(picked) == 2:
-            break
-    return " ".join(picked)
+    top = max(x[0] for x in scored)
+    picked = sorted([x for x in scored if x[0] >= top / 2], key=lambda x: (-x[0], x[1], x[2]))[:3]
+    return " ".join(f"{sent.rstrip('.!?')} [{ref}]." for _, ref, _, sent in sorted(picked, key=lambda x: x[2]))
 
 
 def validate_citations(text: str, passages: list[dict]) -> tuple[str, list[int], bool]:

@@ -5,7 +5,7 @@ import type { AuthUser } from "../../middleware/auth";
 import { classify, type Intent } from "./intents";
 import { checkMessage, redact, sanitizeOutput } from "./guard";
 import { runTool, toolByName, type Source } from "./tools";
-import { searchKnowledge, type Passage } from "../knowledge/knowledge.service";
+import { lexicalOverlap, searchKnowledge, type Passage } from "../knowledge/knowledge.service";
 
 export const PROMPT_VERSION = "ops-assistant/v1.2";
 export const KB_PROMPT_VERSION = "kb-answer/v1.0";
@@ -148,7 +148,8 @@ async function answerFromKnowledge(user: AuthUser, message: string, history: Cha
     return { ...base, data, sources: [], citations: [], grounded: true, provider: "policy", mode: "policy", live: false, degraded: false, status: "ok", answer: NO_EVIDENCE };
   }
   if (!env.AI_ENABLED) {
-    return { ...base, data, sources, citations, grounded: true, provider: "local-template", mode: "template", live: false, fallbackReason: "ai_disabled", degraded: true, status: "fallback", answer: extractiveFallback(passages) };
+    const text = extractiveFallback(passages, message);
+    return { ...base, data, sources: referencedOnly(text, sources.map((s, i) => ({ ...s, ref: passages[i].ref }))).map(({ ref: _r, ...s }) => s), citations: referencedOnly(text, citations), grounded: true, provider: "local-template", mode: "template", live: false, fallbackReason: "ai_disabled", degraded: true, status: "fallback", answer: text };
   }
   try {
     const r = await callAiService(
@@ -157,13 +158,13 @@ async function answerFromKnowledge(user: AuthUser, message: string, history: Cha
         intent: "KNOWLEDGE",
         question: redact(message),
         role: user.role,
-        context: { knowledge_passages: passages.map((p) => ({ ref: p.ref, title: p.title, text: p.text.slice(0, 1500) })) },
+        context: { knowledge_passages: passages.map((p) => ({ ref: p.ref, title: p.title, score: p.score, text: p.text.slice(0, 1500) })) },
         history: history.slice(-4).map((h) => ({ role: h.role, content: redact(h.content).slice(0, 500) })),
       },
       correlationId,
     );
     const mode = r.mode ?? (r.fallback_used ? "fallback" : r.provider === "mock" ? "mock" : "live");
-    const cited = new Set(r.citations ?? []);
+    const cited = new Set(r.citations?.length ? r.citations : referencedOnly(r.answer, citations).map((c) => c.ref));
     return {
       ...base,
       data,
@@ -181,16 +182,45 @@ async function answerFromKnowledge(user: AuthUser, message: string, history: Cha
     };
   } catch (e: any) {
     logger.warn({ correlationId, err: e?.message }, "AI service unavailable — extractive knowledge fallback");
-    return { ...base, data, sources, citations, grounded: true, provider: "local-template", mode: "template", live: false, fallbackReason: e?.name === "TimeoutError" ? "ai_service_timeout" : "ai_service_unavailable", degraded: true, status: "fallback", answer: extractiveFallback(passages) };
+    const text = extractiveFallback(passages, message);
+    return { ...base, data, sources: referencedOnly(text, sources.map((s, i) => ({ ...s, ref: passages[i].ref }))).map(({ ref: _r, ...s }) => s), citations: referencedOnly(text, citations), grounded: true, provider: "local-template", mode: "template", live: false, fallbackReason: e?.name === "TimeoutError" ? "ai_service_timeout" : "ai_service_unavailable", degraded: true, status: "fallback", answer: text };
   }
 }
 
-/** Deterministic grounded answer used when no generator is available: the best passage, quoted and cited. */
-export function extractiveFallback(passages: Passage[]): string {
-  const p = passages[0];
-  const text = p.text.replace(/^#.*$/gm, "").replace(/\s+/g, " ").trim();
-  const excerpt = text.length > 400 ? `${text.slice(0, 400).replace(/\s\S*$/, "")} …` : text;
-  return `From "${p.title}": ${excerpt} [${p.ref}]`;
+/** Keeps only the citations the answer text actually references ([n]); precision over recall. */
+export function referencedOnly<T extends { ref: number }>(answerText: string, items: T[]): T[] {
+  const refs = new Set([...answerText.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
+  return items.filter((i) => refs.has(i.ref));
+}
+
+/**
+ * Deterministic grounded answer used when no generator is available: the passage sentences that best match the
+ * question (lexical overlap), each followed by its citation. Mirrors the AI service's mock extractive answer.
+ */
+export function extractiveFallback(passages: Passage[], question = ""): string {
+  const scored: { s: string; ref: number; score: number; order: number }[] = [];
+  let order = 0;
+  // Only passages close to the best one: an answer stitched from a weakly related document misleads.
+  const strong = passages.filter((p) => p.score >= passages[0].score * 0.8);
+  for (const p of strong) {
+    const body = p.text.replace(/^#.*$/gm, " ");
+    for (const raw of body.split(/(?<=[.!?])\s+|\n+/)) {
+      const s = raw.replace(/\s+/g, " ").trim();
+      if (s.length < 25 || s === p.title) continue; // chunks start with the document title line
+      scored.push({ s, ref: p.ref, score: lexicalOverlap(question, s), order: order++ });
+    }
+  }
+  const top = Math.max(0, ...scored.map((x) => x.score));
+  const best = scored.filter((x) => x.score > 0 && x.score >= top / 2).sort((a, b) => b.score - a.score || a.ref - b.ref || a.order - b.order).slice(0, 3);
+  if (!best.length) {
+    const p = passages[0];
+    const text = p.text.replace(/^#.*$/gm, "").replace(/\s+/g, " ").trim();
+    return `From "${p.title}": ${text.length > 400 ? `${text.slice(0, 400).replace(/\s\S*$/, "")} …` : text} [${p.ref}]`;
+  }
+  return best
+    .sort((a, b) => a.order - b.order)
+    .map((x) => `${x.s.replace(/[.!?]$/, "")} [${x.ref}].`)
+    .join(" ");
 }
 
 interface AiServiceResponse {

@@ -18,17 +18,22 @@ import httpx
 
 DIMS = 256
 _TOKEN = re.compile(r"[a-z0-9]+")
-MOCK_VERSION = f"mock-hash-v2:{DIMS}"
+MOCK_VERSION = f"mock-hash-v3:{DIMS}"
 # Function words carry no topical signal; dropping them keeps lexical hashing vectors focused. Keep in sync with
 # backend/src/modules/knowledge/embedding.ts (STOPWORDS).
 STOPWORDS = frozenset(
-    "a an the is are was were be been being of to in for and or on at by with from as it this that these those what which who whom how when where why do does did can could should would will shall may might must i me my we our you your he she they them their his her its there here about into than then so if not no please tell show give any all some each up out also just only very more most have has had am get got".split()
+    "a an the is are was were be been being of to in for and or on at by with from as it this that these those what which who whom how when where why do does did can could should would will shall may might must i me my we our you your he she they them their his her its there here about into than then so if not no please tell give any all some each up out also just only very more most have has had am get got".split()
 )
 
 
+def _stem(t: str) -> str:
+    if len(t) > 3 and t.endswith("s") and not t.endswith("ss"):
+        t = t[:-1]  # crude plural folding: shows → show, refunds → refund
+    return t[:6]  # prefix "stemming": cancel / cancelled / cancellation share a feature
+
+
 def tokenize(text: str) -> list[str]:
-    # Stopwords removed, then prefix "stemming" (first 6 chars) so cancel / cancelled / cancellation share a feature.
-    return [t[:6] for t in _TOKEN.findall(text.lower()) if t not in STOPWORDS]
+    return [_stem(t) for t in _TOKEN.findall(text.lower()) if t not in STOPWORDS]
 
 
 def mock_embed(text: str) -> list[float]:
@@ -59,7 +64,7 @@ class Embedder(Protocol):
 
 @dataclass
 class MockEmbedder:
-    model: str = "mock-hash-v2"
+    model: str = "mock-hash-v3"
     version: str = MOCK_VERSION
     is_live: bool = False
 

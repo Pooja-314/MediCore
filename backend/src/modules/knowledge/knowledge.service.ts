@@ -10,7 +10,7 @@ export const TENANT = "medicore";
 export const MIN_SCORE = 0.2; // cosine similarity floor below which a passage is not treated as evidence
 const MAX_K = 8;
 /** Words too generic to count as topical evidence (prefix-stemmed like tokenize()). */
-const GENERIC = new Set(["policy", "polici", "proced", "sop", "guidel", "rule", "rules", "runboo", "protoc", "docume", "medico", "hospit", "patien", "staff", "need", "happen", "long", "late"]);
+const GENERIC = new Set(["policy", "polici", "polic", "proced", "sop", "guidel", "rule", "rules", "runboo", "protoc", "docume", "medico", "hospit", "patien", "staff", "need", "happen", "long", "late"]);
 
 /** Share of the query's topical terms that appear in the passage (lexical half of the hybrid relevance gate). */
 export function lexicalOverlap(query: string, text: string): number {

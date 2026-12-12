@@ -136,7 +136,7 @@ def test_prepare_and_embed_endpoints(kclient):
     )
     assert r.status_code == 200
     b = r.json()
-    assert b["embedding_version"] == "mock-hash-v2:256" and b["live"] is False
+    assert b["embedding_version"] == "mock-hash-v3:256" and b["live"] is False
     chunk = b["documents"][0]["chunks"][0]
     assert len(chunk["embedding"]) == DIMS and chunk["risk_flags"] == ["prompt_injection"]
     e = kclient.post("/knowledge/embed", json={"texts": ["refund"]}, headers=TOKEN).json()

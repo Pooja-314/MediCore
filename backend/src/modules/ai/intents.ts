@@ -13,7 +13,7 @@ export type Intent =
 const RULES: [Intent, RegExp][] = [
   ["BOOK_APPOINTMENT", /\b(book|schedule|make|arrange)\b.*\bappointment|\bappointment\b.*\b(book|schedule)\b|\bavailable slots?\b/i],
   // Policy / procedure questions are answered from approved documents (RAG), never from model memory.
-  ["KNOWLEDGE", /\b(polic(y|ies)|procedures?|sop|guidelines?|runbook|protocol|rules?)\b|\bhow (do|should|can|long|late|soon|quickly)\b|\bwhat (happens|should)\b|\bwho (do|should)\b|\b(allowed|permitted|required) to\b|\b(escalat\w*|refunds?|late fee|no.?show fee|discount|identifiers?|labell?ed|critical results?|consent types?)\b/i],
+  ["KNOWLEDGE", /\b(polic(y|ies)|procedures?|sop|guidelines?|runbook|protocol|rules?)\b|\bhow (do|should|can|long|late|soon|quickly)\b|\bwhat (happens|should)\b|\bwho (do|should)\b|\b(allowed|permitted|required) to\b|\b(escalat\w*|refunds?|late fee|no.?show fee|no.?shows|discounts?|approvals?|identifiers?|labell?ed|critical results?|consent types?)\b/i],
   ["DAILY_SUMMARY", /\b(summar|overview|how is today|today's operations|operations)\b/i],
   ["UTILIZATION", /\b(utili[sz]ation|completion rate|cancellation rate|no.?show|wait(ing)? time)\b/i],
   ["LAB_BACKLOG", /\b(lab|laboratory|backlog|test orders?|samples?)\b/i],

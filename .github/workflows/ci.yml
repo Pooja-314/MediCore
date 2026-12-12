@@ -115,6 +115,52 @@ jobs:
           test -f .next/standalone/server.js
           ! grep -rqE "JWT_SECRET|LLM_API_KEY|AI_SERVICE_TOKEN|DATABASE_URL" .next/static
 
+  ai-eval:
+    name: AI evaluation (golden set through backend + real AI service, mock provider)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [backend, ai-service]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: medicore_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/medicore_test
+      EVAL_AI_SERVICE_URL: http://127.0.0.1:8000
+      EVAL_AI_SERVICE_TOKEN: ci-eval-token-not-a-secret-000000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: ai-service/requirements.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - name: Start AI service (mock LLM + mock embeddings, no external calls)
+        working-directory: ai-service
+        env: { LLM_PROVIDER: mock, EMBEDDING_PROVIDER: mock, SERVICE_TOKEN: ci-eval-token-not-a-secret-000000 }
+        run: |
+          pip install -r requirements.txt
+          nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/ai-service.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8000/health && break; sleep 1; done
+      - name: Golden-set evaluation (fails the build below thresholds or on any restricted-document leak)
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npx vitest run tests/evals.test.ts
+      - name: Evaluation report
+        if: always()
+        run: cat backend/evals/reports/ai-service.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-eval-report
+          path: |
+            backend/evals/reports/
+            /tmp/ai-service.log
+          if-no-files-found: ignore
+
   docker:
     name: Docker build & health-check smoke test
     runs-on: ubuntu-latest

@@ -7,14 +7,16 @@ import { createHash } from "crypto";
  * unreachable, and by the local ingestion fallback.
  */
 export const DIMS = 256;
-export const MOCK_EMBEDDING_VERSION = `mock-hash-v2:${DIMS}`;
+export const MOCK_EMBEDDING_VERSION = `mock-hash-v3:${DIMS}`;
 /** Keep in sync with ai-service/app/knowledge/embeddings.py (STOPWORDS). */
 export const STOPWORDS = new Set(
-  "a an the is are was were be been being of to in for and or on at by with from as it this that these those what which who whom how when where why do does did can could should would will shall may might must i me my we our you your he she they them their his her its there here about into than then so if not no please tell show give any all some each up out also just only very more most have has had am get got".split(" "),
+  "a an the is are was were be been being of to in for and or on at by with from as it this that these those what which who whom how when where why do does did can could should would will shall may might must i me my we our you your he she they them their his her its there here about into than then so if not no please tell give any all some each up out also just only very more most have has had am get got".split(" "),
 );
 
 export function tokenize(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => !STOPWORDS.has(t)).map((t) => t.slice(0, 6));
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .filter((t) => !STOPWORDS.has(t))
+    .map((t) => (t.length > 3 && t.endsWith("s") && !t.endsWith("ss") ? t.slice(0, -1) : t).slice(0, 6)); // plural folding + prefix stem
 }
 
 export function mockEmbed(text: string): number[] {
