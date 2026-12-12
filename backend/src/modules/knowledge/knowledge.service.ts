@@ -64,9 +64,10 @@ export async function embedQuery(text: string): Promise<{ vector: number[]; vers
   return { vector: mockEmbed(text), version: MOCK_EMBEDDING_VERSION, via: "local" };
 }
 
+/** Mirrors ai-service PreparedChunk (contract fixture: ai-service/tests/fixtures/prepare_response.json). */
 interface PreparedChunk {
   index: number;
-  text: string;
+  content: string;
   content_hash: string;
   token_count: number;
   risk_flags: string[];
@@ -76,19 +77,21 @@ interface PreparedChunk {
 async function prepareChunks(doc: KnowledgeInput): Promise<{ chunks: PreparedChunk[]; version: string; model: string }> {
   if (env.AI_ENABLED) {
     try {
-      const r = await aiFetch<{ embedding_version: string; model: string; documents: { chunks: PreparedChunk[] }[] }>(
+      const r = await aiFetch<{ embedding_version: string; embedding_model: string; documents: { chunks: PreparedChunk[] }[] }>(
         "/knowledge/prepare",
         { documents: [{ id: doc.slug, title: doc.title, content: doc.content }] },
         30000,
       );
-      return { chunks: r.documents[0].chunks, version: r.embedding_version, model: r.model };
+      const chunks = r.documents[0]?.chunks ?? [];
+      if (!chunks.length || chunks.some((c) => typeof c.content !== "string" || c.embedding?.length !== 256)) throw new Error("AI service returned an invalid prepare payload");
+      return { chunks, version: r.embedding_version, model: r.embedding_model };
     } catch (e: any) {
       logger.warn({ err: e?.message, slug: doc.slug }, "AI service ingestion unavailable — local chunking + mock embeddings used");
     }
   }
   const chunks = chunkText(`${doc.title}\n\n${doc.content}`).map((text, index) => ({
     index,
-    text,
+    content: text,
     content_hash: sha256(text),
     token_count: Math.ceil(text.length / 4),
     risk_flags: riskFlags(text),
@@ -130,7 +133,7 @@ export async function ingestDocument(doc: KnowledgeInput, actorId?: string, opts
     await tx.knowledgeChunk.deleteMany({ where: { documentId: d.id } }); // replaces this document's own chunks only
     for (const c of prepared.chunks) {
       await tx.$executeRaw`INSERT INTO "KnowledgeChunk" ("id","documentId","tenantId","chunkIndex","content","contentHash","tokenCount","accessRoles","riskFlags","embedding","embeddingModel","embeddingVersion")
-        VALUES (gen_random_uuid(), ${d.id}::uuid, ${TENANT}, ${c.index}, ${c.text}, ${c.content_hash}, ${c.token_count}, ${doc.accessRoles}::"RoleName"[], ${c.risk_flags}::text[], ${vectorLiteral(c.embedding)}::vector, ${prepared.model}, ${prepared.version})`;
+        VALUES (gen_random_uuid(), ${d.id}::uuid, ${TENANT}, ${c.index}, ${c.content}, ${c.content_hash}, ${c.token_count}, ${doc.accessRoles}::"RoleName"[], ${c.risk_flags}::text[], ${vectorLiteral(c.embedding)}::vector, ${prepared.model}, ${prepared.version})`;
     }
     return d;
   });

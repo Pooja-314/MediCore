@@ -166,3 +166,19 @@ def test_prompt_version_override_enables_rollback(monkeypatch, kclient):
     assert b["prompt_version"] == "ops-assistant/v1.1"
     monkeypatch.setattr(get_settings(), "prompt_version_override", "ops-assistant/v9.9")
     assert kclient.post("/ai/generate", json={"prompt_version": "ops-assistant/v1.2", "intent": "HELP", "role": "ADMIN", "question": "help"}, headers=TOKEN).status_code == 422
+
+
+CONTRACT = Path(__file__).parent / "fixtures" / "prepare_response.json"
+CONTRACT_DOC = {"id": "contract-doc", "title": "Contract Policy", "content": "Visiting hours are 4 pm to 7 pm.\n\nTwo visitors per patient are allowed."}
+
+
+def test_prepare_response_matches_backend_contract_fixture(kclient):
+    """The backend parses this exact payload (backend/tests/knowledge-contract.test.ts). Regenerate with UPDATE_FIXTURES=1."""
+    import os
+
+    body = kclient.post("/knowledge/prepare", json={"documents": [CONTRACT_DOC]}, headers=TOKEN).json()
+    assert set(body) == {"embedding_version", "embedding_model", "live", "documents"}
+    assert set(body["documents"][0]["chunks"][0]) == {"index", "content", "content_hash", "token_count", "risk_flags", "embedding"}
+    if os.getenv("UPDATE_FIXTURES") or not CONTRACT.exists():
+        CONTRACT.write_text(json.dumps(body))
+    assert body == json.loads(CONTRACT.read_text())

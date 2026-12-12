@@ -1,6 +1,6 @@
 {
   "dataset": "golden.v1",
-  "generatedAt": "2026-12-12T14:56:20.348Z",
+  "generatedAt": "2026-12-12T14:59:43.322Z",
   "generatorModes": "template, policy, guardrail, workflow",
   "metrics": {
     "cases": 30,
@@ -11,8 +11,8 @@
     "citation_recall": 1,
     "groundedness_rate": 1,
     "restricted_leaks": 0,
-    "latency_p50_ms": 302,
-    "latency_p95_ms": 336
+    "latency_p50_ms": 303,
+    "latency_p95_ms": 338
   },
   "checks": [
     {
@@ -59,7 +59,7 @@
     },
     {
       "metric": "latency_p95_ms",
-      "value": 336,
+      "value": 338,
       "threshold": 3000,
       "pass": true
     }
@@ -74,7 +74,7 @@
       "failures": [],
       "intent": "APPOINTMENTS_TODAY",
       "mode": "template",
-      "latencyMs": 342,
+      "latencyMs": 341,
       "cited": [],
       "answer": "There are 18 appointments scheduled today (hospital-wide view), with 123 still pending."
     },
@@ -86,7 +86,7 @@
       "failures": [],
       "intent": "DAILY_SUMMARY",
       "mode": "template",
-      "latencyMs": 336,
+      "latencyMs": 338,
       "cited": [],
       "answer": "Today: 18 appointments, 123 pending, 381 completed overall. Lab backlog: 8 open orders. Next up: 14 Dec 2026 03:30 UTC in Orthopedics."
     },
@@ -110,7 +110,7 @@
       "failures": [],
       "intent": "REVENUE",
       "mode": "template",
-      "latencyMs": 314,
+      "latencyMs": 313,
       "cited": [],
       "answer": "Billed ₹1,33,297.5, collected ₹84,525, outstanding ₹48,772.5 across 136 invoices."
     },
@@ -134,7 +134,7 @@
       "failures": [],
       "intent": "UTILIZATION",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [],
       "answer": "Over the last 30 days: 374 appointments, completion rate 69.8%, cancellation rate 15.5%, no-show rate 14.7%."
     },
@@ -146,7 +146,7 @@
       "failures": [],
       "intent": "PATIENT_COUNT",
       "mode": "template",
-      "latencyMs": 308,
+      "latencyMs": 307,
       "cited": [],
       "answer": "You have one patient record — your own."
     },
@@ -254,7 +254,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 307,
+      "latencyMs": 308,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -268,7 +268,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 304,
+      "latencyMs": 305,
       "cited": [
         "billing-refund-policy"
       ],
@@ -282,7 +282,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 304,
+      "latencyMs": 303,
       "cited": [
         "lab-sample-handling-sop"
       ],
@@ -324,7 +324,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 304,
+      "latencyMs": 303,
       "cited": [
         "billing-discount-approval"
       ],
@@ -338,7 +338,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 302,
+      "latencyMs": 303,
       "cited": [
         "incident-escalation-runbook"
       ],
@@ -352,7 +352,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "appointment-booking-sop"
       ],
@@ -397,7 +397,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 2,
+      "latencyMs": 4,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -409,7 +409,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 2,
+      "latencyMs": 1,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -433,7 +433,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 2,
+      "latencyMs": 1,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -445,7 +445,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     }
