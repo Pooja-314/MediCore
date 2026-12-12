@@ -58,12 +58,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadMe, qc, router]);
 
   const login = async (email: string, password: string) => {
-    const r = await api<{ token: string }>("/auth/login", { method: "POST", body: { email, password } });
-    tokenStore.set(r.token);
+    const r = await api<{ token: string; refreshToken?: string }>("/auth/login", { method: "POST", body: { email, password } });
+    tokenStore.setSession(r);
     setLoading(true);
     await loadMe();
   };
   const logout = () => {
+    // Best effort server-side sign-out (revokes this access token and its refresh family).
+    const refreshToken = tokenStore.getRefresh() ?? undefined;
+    if (tokenStore.get()) void api("/auth/logout", { method: "POST", body: { refreshToken } }).catch(() => undefined);
     tokenStore.clear();
     setUser(null);
     qc.clear();

@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { ApiError } from "../utils/http";
 import { can, type Permission } from "../config/permissions";
 import { audit } from "../modules/audit/audit.service";
+import { isRevoked, signAccessToken } from "../modules/auth/sessions";
 
 export interface AuthUser {
   id: string;
@@ -23,20 +24,23 @@ declare module "express-serve-static-core" {
   }
 }
 
+/** Kept for existing callers; new tokens carry a jti so they can be revoked individually. */
 export function signToken(userId: string, role: RoleName) {
-  return jwt.sign({ sub: userId, role }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as any });
+  return signAccessToken(userId, role);
 }
 
-export const authenticate: RequestHandler = async (req, _res, next) => {
+export const authenticate: RequestHandler = async (req, res, next) => {
   try {
     const header = req.header("authorization");
     if (!header?.startsWith("Bearer ")) throw ApiError.unauthorized();
-    let payload: { sub: string };
+    let payload: { sub: string; jti?: string; exp?: number };
     try {
-      payload = jwt.verify(header.slice(7), env.JWT_SECRET) as { sub: string };
+      payload = jwt.verify(header.slice(7), env.JWT_SECRET, { algorithms: ["HS256"] }) as { sub: string; jti?: string; exp?: number };
     } catch (e: any) {
       throw new ApiError(401, e?.name === "TokenExpiredError" ? "TOKEN_EXPIRED" : "INVALID_TOKEN", "Session expired or invalid. Please sign in again.");
     }
+    if (await isRevoked(payload.jti)) throw new ApiError(401, "TOKEN_REVOKED", "This session has been signed out. Please sign in again.");
+    res.locals.token = { jti: payload.jti, exp: payload.exp };
     // Re-load the user on each request so deactivation/role changes take effect immediately.
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },

@@ -10,6 +10,8 @@ import { logger } from "./lib/logger";
 import { prisma } from "./lib/prisma";
 import { redisStatus } from "./lib/redis";
 import { requestId } from "./middleware/requestId";
+import { metricsMiddleware, renderMetrics } from "./lib/metrics";
+import { authenticate, authorize } from "./middleware/auth";
 import { errorHandler, notFound } from "./middleware/error";
 import { openapi } from "./docs/openapi";
 import { authRouter } from "./modules/auth/auth.routes";
@@ -37,6 +39,7 @@ export function createApp() {
   app.set("trust proxy", env.TRUST_PROXY); // number of reverse-proxy hops (rate limiting uses the real client IP)
   app.disable("x-powered-by");
   app.use(requestId);
+  app.use(metricsMiddleware);
   app.use(helmet());
   app.use(cors(corsOptions(env.CORS_ORIGINS)));
   app.use(express.json({ limit: "200kb" }));
@@ -62,6 +65,18 @@ export function createApp() {
       res.json({ status: "ready", database: "up", redis });
     } catch {
       res.status(503).json({ status: "not_ready", database: "down", redis });
+    }
+  });
+  // Operational metrics (Prometheus text). Admin-only: route names and volumes are operational information.
+  app.get("/api/v1/ops/metrics", authenticate, authorize("audit:read"), async (_req, res, next) => {
+    try {
+      const [pendingNotifications, failedNotifications] = await Promise.all([
+        prisma.notification.count({ where: { status: "PENDING" } }),
+        prisma.notification.count({ where: { status: "FAILED" } }),
+      ]);
+      res.type("text/plain; version=0.0.4").send(renderMetrics({ medicore_notifications_pending: pendingNotifications, medicore_notifications_failed: failedNotifications }));
+    } catch (e) {
+      next(e);
     }
   });
   app.get("/api/openapi.json", (_req, res) => res.json(openapi));

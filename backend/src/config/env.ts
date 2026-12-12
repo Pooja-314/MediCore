@@ -15,6 +15,7 @@ const schema = z
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
     JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/, "JWT_EXPIRES_IN must look like 15m, 8h or 1d").default("8h"),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
     /** Comma-separated exact origins and/or wildcard patterns, e.g. "https://app.example.com,https://*.vercel.app". */
     CORS_ORIGINS: z.string().default("http://localhost:3000,http://127.0.0.1:3000"),
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
