@@ -11,8 +11,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Literal, Protocol
 
 import httpx
@@ -109,11 +111,66 @@ class MockProvider:
                 f"completion {util.get('completion_rate', util.get('completionRate'))}%, cancellation {util.get('cancellation_rate', util.get('cancellationRate'))}%, "
                 f"no-show {util.get('no_show_rate', util.get('noShowRate'))}%."
             )
+        elif intent == "KNOWLEDGE":
+            text = extractive_answer(question, context.get("knowledge_passages", []))
         elif intent == "REVENUE":
             text = f"Billed ₹{rev.get('billed', 0):,.2f}, collected ₹{rev.get('collected', 0):,.2f}, outstanding ₹{rev.get('outstanding', 0):,.2f}."
         else:
             text = "I can help with today's appointments, pending appointments, patient counts, lab backlog, utilization and a daily operations summary."
         return LLMResult(text=text, provider=self.name, model=self.model)
+
+
+NO_EVIDENCE = "I could not find this in the approved MediCore documents."
+_WORD = re.compile(r"[a-z0-9]+")
+_STOP = {"the", "a", "an", "is", "are", "of", "to", "in", "for", "and", "or", "what", "how", "do", "does", "i", "can", "my", "our", "on", "be", "with", "who", "when", "which", "it", "we", "should"}
+
+
+def _terms(text: str) -> set[str]:
+    return {w for w in _WORD.findall(text.lower()) if w not in _STOP and len(w) > 2}
+
+
+def extractive_answer(question: str, passages: list[dict]) -> str:
+    """Deterministic grounded answer: the passage sentences that best overlap the question, each cited [n]."""
+    q = _terms(question)
+    scored: list[tuple[float, int, str]] = []
+    for p in passages:
+        for sent in re.split(r"(?<=[.!?])\s+|\n+", str(p.get("text", ""))):
+            sent = sent.strip(" -*#")
+            terms = _terms(sent)
+            if len(sent) < 25 or not terms:
+                continue
+            overlap = len(q & terms)
+            if overlap:
+                scored.append((overlap / (len(q) or 1), int(p.get("ref", 0)), sent))
+    if not scored:
+        return NO_EVIDENCE
+    scored.sort(key=lambda x: -x[0])
+    picked, seen = [], set()
+    for _, ref, sent in scored:
+        if sent not in seen:
+            picked.append(f"{sent.rstrip('.')} [{ref}].")
+            seen.add(sent)
+        if len(picked) == 2:
+            break
+    return " ".join(picked)
+
+
+def validate_citations(text: str, passages: list[dict]) -> tuple[str, list[int], bool]:
+    """Removes citations to passages that were not supplied; returns (text, citations, grounded)."""
+    valid = {int(p.get("ref", -1)) for p in passages}
+    cited: list[int] = []
+
+    def keep(m: re.Match) -> str:
+        n = int(m.group(1))
+        if n in valid:
+            if n not in cited:
+                cited.append(n)
+            return m.group(0)
+        return ""
+
+    cleaned = re.sub(r"\[(\d{1,2})\]", keep, text).strip()
+    grounded = bool(cited) or NO_EVIDENCE.lower().rstrip(".") in cleaned.lower()
+    return cleaned, cited, grounded
 
 
 class _HttpProvider:
@@ -226,9 +283,21 @@ class Metrics:
     completion_tokens: int = 0
     by_provider: dict = field(default_factory=dict)
 
+    day: str = ""
+    day_tokens: int = 0
+
+    def add_tokens(self, n: int) -> None:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if self.day != today:
+            self.day, self.day_tokens = today, 0
+        self.day_tokens += n
+
+    def tokens_today(self) -> int:
+        return self.day_tokens if self.day == datetime.now(timezone.utc).strftime("%Y-%m-%d") else 0
+
     def snapshot(self) -> dict:
         avg = round(self.total_latency_ms / self.requests, 1) if self.requests else 0
-        return {**self.__dict__, "avg_latency_ms": avg}
+        return {**self.__dict__, "avg_latency_ms": avg, "tokens_today": self.tokens_today()}
 
 
 METRICS = Metrics()
@@ -262,7 +331,16 @@ def build_provider(settings: Settings) -> tuple[LLMProvider, ProviderStatus]:
 
 
 async def generate(
-    provider: LLMProvider, *, prompt_version: str, role: str, intent: str, question: str, context: dict, history: list[dict], total_timeout: float = 25.0
+    provider: LLMProvider,
+    *,
+    prompt_version: str,
+    role: str,
+    intent: str,
+    question: str,
+    context: dict,
+    history: list[dict],
+    total_timeout: float = 25.0,
+    daily_token_budget: int = 0,
 ) -> tuple[LLMResult, Mode, str | None, float]:
     """Run the provider under an overall deadline; on failure degrade to the deterministic mock.
 
@@ -274,6 +352,14 @@ async def generate(
     if not getattr(provider, "is_live", not isinstance(provider, MockProvider)):
         result = await provider.complete(system, question, history, context, intent)
         mode: Mode = "mock"
+    elif daily_token_budget and METRICS.tokens_today() >= daily_token_budget:
+        # Cost guard: stop live calls for the rest of the UTC day; core features keep working.
+        reason = "budget_exceeded"
+        log.warning("LLM daily token budget exhausted — deterministic fallback used")
+        METRICS.fallbacks += 1
+        METRICS.errors_by_kind[reason] = METRICS.errors_by_kind.get(reason, 0) + 1
+        result = await MockProvider().complete(system, question, history, context, intent)
+        mode = "fallback"
     else:
         try:
             result = await asyncio.wait_for(provider.complete(system, question, history, context, intent), timeout=total_timeout)
@@ -291,6 +377,7 @@ async def generate(
     METRICS.total_latency_ms += latency
     METRICS.prompt_tokens += result.prompt_tokens
     METRICS.completion_tokens += result.completion_tokens
+    METRICS.add_tokens(result.prompt_tokens + result.completion_tokens)
     if mode == "live":
         METRICS.live_answers += 1
     elif mode == "mock":

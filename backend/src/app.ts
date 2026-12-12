@@ -30,6 +30,7 @@ import { analyticsRouter } from "./modules/analytics/analytics.routes";
 import { notificationsRouter } from "./modules/notifications/notifications.routes";
 import { aiRouter } from "./modules/ai/ai.routes";
 import { agentRouter } from "./modules/agent/agent.routes";
+import { knowledgeRouter } from "./modules/knowledge/knowledge.routes";
 
 export function createApp() {
   const app = express();
@@ -68,6 +69,7 @@ export function createApp() {
 
   const api = Router();
   api.use("/auth", authRouter);
+  api.use("/knowledge", knowledgeRouter);
   api.use("/patients", patientsRouter);
   api.use("/doctors", doctorsRouter);
   api.use("/departments", departmentsRouter);

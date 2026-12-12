@@ -16,7 +16,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset --force",
-    "db:migrate:fallback": "tsx scripts/apply-migrations.ts"
+    "db:migrate:fallback": "tsx scripts/apply-migrations.ts",
+    "knowledge:ingest": "tsx scripts/ingest-knowledge.ts"
   },
   "keywords": [],
   "author": "",

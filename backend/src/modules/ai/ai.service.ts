@@ -5,8 +5,11 @@ import type { AuthUser } from "../../middleware/auth";
 import { classify, type Intent } from "./intents";
 import { checkMessage, redact, sanitizeOutput } from "./guard";
 import { runTool, toolByName, type Source } from "./tools";
+import { searchKnowledge, type Passage } from "../knowledge/knowledge.service";
 
 export const PROMPT_VERSION = "ops-assistant/v1.2";
+export const KB_PROMPT_VERSION = "kb-answer/v1.0";
+export const NO_EVIDENCE = "I could not find this in the approved MediCore documents.";
 
 /** Bounded plan: which read-only tools to call for each intent (max 3 per request). */
 const PLAN: Record<Intent, { tool: string; args?: Record<string, unknown> }[]> = {
@@ -18,6 +21,7 @@ const PLAN: Record<Intent, { tool: string; args?: Record<string, unknown> }[]> =
   UTILIZATION: [{ tool: "get_utilization", args: { days: 30 } }],
   REVENUE: [{ tool: "get_revenue_summary" }],
   BOOK_APPOINTMENT: [],
+  KNOWLEDGE: [],
   HELP: [],
 };
 
@@ -46,6 +50,9 @@ export interface AssistantReply {
   status: "ok" | "refused" | "fallback";
   correlationId: string;
   suggestedAction?: { type: "OPEN_BOOKING_WORKFLOW"; label: string };
+  /** RAG only: the passages the answer may cite, numbered as in the answer text. */
+  citations?: { ref: number; title: string; slug: string; chunkIndex: number; score: number }[];
+  grounded?: boolean;
 }
 
 export type AnswerMode = "live" | "mock" | "fallback" | "template" | "guardrail" | "policy" | "workflow";
@@ -72,6 +79,8 @@ export async function answer(user: AuthUser, message: string, history: ChatTurn[
       ...(canBook ? { suggestedAction: { type: "OPEN_BOOKING_WORKFLOW" as const, label: "Open booking assistant" } } : {}),
     };
   }
+
+  if (intent === "KNOWLEDGE") return answerFromKnowledge(user, message, history, correlationId);
 
   // Role-aware retrieval: only tools permitted for this role are executed.
   const data: Record<string, unknown> = {};
@@ -124,8 +133,70 @@ export async function answer(user: AuthUser, message: string, history: ChatTurn[
   }
 }
 
+/**
+ * RAG: role-scoped retrieval → grounded generation with numbered citations. If no permitted passage clears the
+ * relevance floor, a fixed "not found" answer is returned without calling a model (no ungrounded answers, and
+ * no hint that restricted documents exist).
+ */
+async function answerFromKnowledge(user: AuthUser, message: string, history: ChatTurn[], correlationId: string): Promise<AssistantReply> {
+  const base = { promptVersion: KB_PROMPT_VERSION, correlationId, intent: "KNOWLEDGE" as Intent };
+  const { passages, embeddingVersion } = await searchKnowledge(user, redact(message), 4);
+  const citations = passages.map((p) => ({ ref: p.ref, title: p.title, slug: p.slug, chunkIndex: p.chunkIndex, score: p.score }));
+  const sources: Source[] = passages.map((p) => ({ type: "knowledge", description: `[${p.ref}] ${p.title} — section ${p.chunkIndex + 1} (${p.retrieval}, score ${p.score})`, link: `/knowledge?doc=${p.slug}` }));
+  const data = { knowledge: { passages: passages.length, embeddingVersion } };
+  if (!passages.length) {
+    return { ...base, data, sources: [], citations: [], grounded: true, provider: "policy", mode: "policy", live: false, degraded: false, status: "ok", answer: NO_EVIDENCE };
+  }
+  if (!env.AI_ENABLED) {
+    return { ...base, data, sources, citations, grounded: true, provider: "local-template", mode: "template", live: false, fallbackReason: "ai_disabled", degraded: true, status: "fallback", answer: extractiveFallback(passages) };
+  }
+  try {
+    const r = await callAiService(
+      {
+        prompt_version: KB_PROMPT_VERSION,
+        intent: "KNOWLEDGE",
+        question: redact(message),
+        role: user.role,
+        context: { knowledge_passages: passages.map((p) => ({ ref: p.ref, title: p.title, text: p.text.slice(0, 1500) })) },
+        history: history.slice(-4).map((h) => ({ role: h.role, content: redact(h.content).slice(0, 500) })),
+      },
+      correlationId,
+    );
+    const mode = r.mode ?? (r.fallback_used ? "fallback" : r.provider === "mock" ? "mock" : "live");
+    const cited = new Set(r.citations ?? []);
+    return {
+      ...base,
+      data,
+      sources: cited.size ? sources.filter((_, i) => cited.has(passages[i].ref)) : sources,
+      citations: cited.size ? citations.filter((c) => cited.has(c.ref)) : citations,
+      grounded: r.grounded ?? undefined,
+      provider: r.provider,
+      model: r.model ?? undefined,
+      mode,
+      live: mode === "live",
+      fallbackReason: r.fallback_reason ?? undefined,
+      degraded: mode === "fallback",
+      status: mode === "fallback" ? "fallback" : "ok",
+      answer: sanitizeOutput(r.answer),
+    };
+  } catch (e: any) {
+    logger.warn({ correlationId, err: e?.message }, "AI service unavailable — extractive knowledge fallback");
+    return { ...base, data, sources, citations, grounded: true, provider: "local-template", mode: "template", live: false, fallbackReason: e?.name === "TimeoutError" ? "ai_service_timeout" : "ai_service_unavailable", degraded: true, status: "fallback", answer: extractiveFallback(passages) };
+  }
+}
+
+/** Deterministic grounded answer used when no generator is available: the best passage, quoted and cited. */
+export function extractiveFallback(passages: Passage[]): string {
+  const p = passages[0];
+  const text = p.text.replace(/^#.*$/gm, "").replace(/\s+/g, " ").trim();
+  const excerpt = text.length > 400 ? `${text.slice(0, 400).replace(/\s\S*$/, "")} …` : text;
+  return `From "${p.title}": ${excerpt} [${p.ref}]`;
+}
+
 interface AiServiceResponse {
   answer: string;
+  citations?: number[];
+  grounded?: boolean | null;
   provider: string;
   model?: string | null;
   mode?: "live" | "mock" | "fallback";
@@ -192,6 +263,6 @@ export function renderFallback(intent: Intent, data: Record<string, any>, role: 
       return `Billed ₹${r.billed.toLocaleString("en-IN")}, collected ₹${r.collected.toLocaleString("en-IN")}, outstanding ₹${r.outstanding.toLocaleString("en-IN")} across ${r.invoices} invoices.`;
     }
     default:
-      return "I can answer operational questions: today's appointments, pending appointments, patient counts, laboratory backlog, utilization statistics, revenue (billing roles) and a daily summary. I can also start the appointment booking assistant.";
+      return "I can answer operational questions and policy/procedure questions from approved MediCore documents (with citations): today's appointments, pending appointments, patient counts, laboratory backlog, utilization statistics, revenue (billing roles) and a daily summary. I can also start the appointment booking assistant.";
   }
 }

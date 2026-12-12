@@ -37,6 +37,15 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 300
     llm_temperature: float = 0.1
     llm_max_concurrency: int = 4
+    # Cost/usage budget: live LLM calls stop (deterministic fallback) once this many tokens were used in a UTC day. 0 = unlimited.
+    llm_daily_token_budget: int = 0
+    # Prompt version pinned by configuration (rollback = set to a previously approved version).
+    prompt_version_override: str | None = None
+
+    embedding_provider: str = "mock"  # mock | openai | openai-compatible
+    embedding_base_url: str | None = None
+    embedding_api_key: str | None = None  # NEVER logged or returned
+    embedding_model: str | None = None
 
     @model_validator(mode="after")
     def _validate(self):
