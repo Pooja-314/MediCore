@@ -1,0 +1,7 @@
+# Replace @your-github-user / team handles before enabling branch protection.
+/backend/src/config/permissions.ts   @medicore-security-reviewers
+/backend/src/modules/access.ts       @medicore-security-reviewers
+/backend/src/middleware/             @medicore-security-reviewers
+/backend/prisma/                     @medicore-data-reviewers
+/backend/src/modules/ai/             @medicore-ai-reviewers
+/ai-service/app/services/            @medicore-ai-reviewers

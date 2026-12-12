@@ -1,0 +1,195 @@
+# MediCore — Hospital, Appointment & Patient Care Management Platform
+
+MediCore is a hospital operations platform built as an assessment MVP. Staff manage patients, doctors, departments, appointments, encounters, diagnoses, prescriptions, laboratory orders and results, billing, consent and audit logs. It also has an operations analytics service and an AI assistant that is optional and bounded.
+
+> **Synthetic data only.** All names, identifiers and clinical values are fictional. MediCore is not a medical device and does **not** claim HIPAA, GDPR, ABDM or any other regulatory compliance.
+
+---
+
+## 1. Project overview
+| Capability | Where |
+|---|---|
+| Role-based dashboard for 7 roles (patient, receptionist, doctor, nurse, lab technician, billing officer, administrator) | `frontend/` (Next.js) |
+| REST business API with RBAC, record-level authorization, consent checks and audit logging | `backend/` (Express + Prisma) |
+| PostgreSQL schema with migrations, an exclusion constraint against double booking, CHECK constraints and an append-only audit trigger | `backend/prisma/` |
+| Analytics service (utilization, wait times, lab turnaround, population) and the LLM provider boundary | `ai-service/` (FastAPI) |
+| AI operations assistant with guardrails, sources and fallback; booking agent that needs human approval | backend `modules/ai`, `modules/agent` + ai-service `/ai/generate` |
+| Local FHIR R4-shaped facade (Patient, Appointment, Encounter, Observation) | backend `modules/fhir` |
+| Docker Compose stack and GitHub Actions CI | `docker-compose.yml`, `.github/workflows/ci.yml` |
+
+## 2. Technology stack
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, TanStack Query, React Hook Form, Zod, Lucide, Recharts. Tests use Vitest and Testing Library.
+- **Backend:** Node.js 22, Express 4, TypeScript, Prisma 6 (Rust-free `engineType = "client"` + `@prisma/adapter-pg`), JWT, bcrypt, Zod, pino, helmet, express-rate-limit, Swagger UI. Tests use Vitest and Supertest against a real PostgreSQL.
+- **Database:** PostgreSQL 16 (with `btree_gist`). **Cache:** Redis 7. It is optional and caches dashboard stats with graceful degradation.
+- **Python service:** Python 3.12+, FastAPI, Pydantic v2, pandas, psycopg 3, httpx. Tests use pytest.
+- **AI:** provider abstraction in the ai-service. It supports OpenAI, Groq, OpenRouter, Gemini (OpenAI-compatible endpoint), Ollama, any OpenAI-compatible gateway, native Anthropic, and a deterministic mock. Keys come from the environment only.
+- **DevOps:** Docker, Docker Compose, GitHub Actions.
+
+## 3. Architecture
+```
+Browser (Next.js) ──JWT──► Express API (/api/v1) ──Prisma──► PostgreSQL (system of record)
+                               │   │                              ▲
+                               │   └─ Redis (cache, optional)     │ read-only
+                               └──service token──► FastAPI (analytics + LLM boundary) ──► external LLM provider (optional)
+                         worker (notifications outbox, bounded retries)
+```
+See `docs/architecture.md` for service ownership, request flow and trade-offs.
+
+## 4. Project structure
+```
+medicore/
+├── frontend/          Next.js app: src/app (17 pages), src/features, src/components, src/lib, src/hooks
+├── backend/           Express API: src/modules/{auth,patients,doctors,departments,staff,appointments,encounters,
+│                      prescriptions,laboratory,billing,consent,audit,fhir,notifications,dashboard,analytics,ai,agent}
+│                      prisma/ (schema, migrations, seed), scripts/, tests/
+├── ai-service/        FastAPI: app/{api,analytics,services,schemas}, tests/, sample_data/
+├── docs/              architecture, database design (ER), API, security, AI workflow, limitations,
+│                      assessment matrix, incident runbook, deployment, Postman + OpenAPI
+├── docker-compose.yml, .env.example, .github/workflows/ci.yml
+```
+
+## 5. Features
+- **Patients:** list, search (name, MRN, phone), filters (gender, blood group), registration, profile, edit, soft-delete archive, and appointment, encounter, lab and consent history. What each role sees is filtered by the backend.
+- **Appointments:** booking from free slots computed in the doctor's time zone, reschedule, cancel (the freed slot is offered to the waiting list), check-in, confirm, no-show and a status state machine. Conflicts are prevented by an advisory lock, an in-transaction check and a PostgreSQL `EXCLUDE` constraint. Bookings accept an `Idempotency-Key`.
+- **Clinical:** encounter lifecycle (`PLANNED → IN_PROGRESS → COMPLETED/CANCELLED`), vitals with range validation, ICD-10-shaped diagnoses entered by the clinician, and prescriptions from a formulary. Prescriptions check dosage format and duration, block duplicate active prescriptions and are only allowed while an encounter is open. A diagnosis is required before an encounter can be completed. TREATMENT consent is enforced.
+- **Laboratory:** catalog with units and reference ranges, orders with duplicate protection, state machine (`ORDERED → SAMPLE_COLLECTED → IN_PROGRESS → COMPLETED`) and result entry. Result entry validates units, sets flags (LOW/HIGH/CRITICAL) and verifies the patient association.
+- **Billing:** invoices with line items and tax, outstanding balances, payments with a required idempotency key, row-locked updates, overpayment prevention and voiding of unpaid invoices.
+- **Consent:** grant, revoke and re-grant for TREATMENT, DATA_SHARING, AI_PROCESSING and RESEARCH. Consent is enforced server-side for clinical actions and for FHIR.
+- **Audit:** append-only (enforced by a database trigger). It records logins, failed logins, denials, sensitive reads, every write, AI queries and refusals, and agent approvals. Each entry carries a request ID.
+- **Analytics:** a FastAPI service reached through an authenticated backend proxy, shown in Recharts dashboards.
+- **AI assistant:** operational Q&A grounded in records the user's role may see, with sources, feedback, cancellation, progressive rendering, guardrails and a deterministic fallback.
+- **Booking agent:** an explicit state machine that validates input, checks availability, proposes slots and waits for **human approval** before booking. It is idempotent and escalates when slots keep conflicting.
+- **FHIR:** searchset bundles and reads for consenting patients, a CapabilityStatement, and an export transaction bundle (a mock adapter unless `FHIR_SERVER_URL` is set).
+- **Notifications:** an email/SMS outbox. The provider is a **sandbox** that only logs. Delivery has bounded retries, a worker process and a "retry failed" recovery endpoint.
+
+## 6. Database design
+There are 23 tables, including Role, User, Patient, Doctor, Staff, Department, Appointment, WaitlistEntry, Encounter, Diagnosis, Medication, Prescription, LabOrder, LabResult, Invoice, InvoiceItem, Payment, Consent, AuditLog, Notification, AgentWorkflow and AiInteraction. Keys are UUIDs, statuses are enums, and frequently queried fields are indexed. The ER diagram and the constraint list are in `docs/database-design.md`.
+
+## 7. Authentication & authorization
+- Passwords are hashed with bcrypt. Logins issue JWTs (`JWT_EXPIRES_IN`, default 8h), and the user is reloaded on every request, so deactivation takes effect immediately. When the API returns 401 the frontend sends the user to `/login?expired=1`.
+- A route-level permission matrix (`backend/src/config/permissions.ts`) works together with record-level checks (`modules/access.ts`):
+  - Patients can only access themselves.
+  - Doctors can only access patients they have an appointment or encounter with.
+  - Receptionists, billing officers, lab technicians and administrators get demographics only. Clinical data is restricted to doctors, nurses and the patient.
+- Denials return 403 and write a `DENIED` audit event. Hiding something in the frontend is not treated as security. See `docs/security.md`.
+
+## 8. Environment variables
+All variables are documented in `.env.example`; it contains placeholders only. Copy it to `.env` and set real values locally or in your secret manager. Never commit `.env` files.
+
+| Variable | Used by | Notes |
+|---|---|---|
+| `DATABASE_URL` | backend, ai-service | PostgreSQL connection string. For Neon add `?sslmode=require`; use the **direct** (non `-pooler`) endpoint for `prisma migrate deploy` |
+| `AI_DATABASE_URL` | ai-service (compose) | Optional read-only role for analytics; falls back to `DATABASE_URL` |
+| `TEST_DATABASE_URL` | backend tests | **Local** database whose name contains `test`. Neon and other remote hosts are refused |
+| `JWT_SECRET`, `JWT_EXPIRES_IN` | backend | In production the secret must be ≥32 characters and not a placeholder, or the server refuses to start |
+| `CORS_ORIGINS` | backend | Comma-separated exact origins and/or patterns such as `https://*.vercel.app`; `*` is rejected in production |
+| `TRUST_PROXY` | backend | Number of reverse-proxy hops (for correct client IPs in rate limiting) |
+| `REDIS_URL` | backend | Optional cache |
+| `AI_SERVICE_URL`, `AI_SERVICE_TOKEN` | backend ↔ ai-service | Shared internal token (`SERVICE_TOKEN` in the ai-service). Must be strong in production |
+| `AI_ENABLED`, `AI_TIMEOUT_MS` | backend | `AI_ENABLED=false` turns off model calls. `AI_TIMEOUT_MS` (default 30000) must exceed `LLM_TOTAL_TIMEOUT_SECONDS` |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` | ai-service only | See [Live LLM setup](docs/llm-setup.md). The key is never sent to the frontend or logged |
+| `LLM_TIMEOUT_SECONDS`, `LLM_TOTAL_TIMEOUT_SECONDS` | ai-service | Per-attempt and overall LLM deadlines (15 s / 25 s) |
+| `SEED_ON_START` | compose `migrate` | Default `false`. The seed only runs against local databases |
+| `NEXT_PUBLIC_API_URL` | frontend (build time) | Public API base URL, baked into the browser bundle. Never put secrets in `NEXT_PUBLIC_*` |
+
+## 9. Database safety (Neon)
+Your real MediCore data may live in Neon. Destructive tooling is guarded in code:
+- **Seed:** `prisma/seed.ts` TRUNCATEs the demo tables. It refuses managed-cloud hosts such as `*.neon.tech` unconditionally. Any other non-local host needs `MEDICORE_ALLOW_DESTRUCTIVE_DB=I_UNDERSTAND_THIS_DELETES_DATA`.
+- **Migration reset:** `npm run db:migrate:fallback -- --reset` (`DROP SCHEMA`) has the same guard.
+- **Tests:** they use only `TEST_DATABASE_URL`, which must be a local database named `*test*`. `DATABASE_URL` is ignored by the test suite.
+- **Compose:** the local PostgreSQL container is opt-in (`--profile local-db`). With the default profile no local database starts and **no migrations run automatically** against your external database.
+
+Non-destructive commands like `prisma migrate deploy` (which applies pending migrations) still change the schema. Run them against Neon only deliberately, and after a Neon branch or backup.
+
+## 10–15. Installation & local development
+Prerequisites: Node 22, Python 3.11+ (3.12 recommended), a **local** PostgreSQL 16 for tests, and optionally Redis 7.
+```bash
+# Backend
+cd backend
+cp .env.example .env          # DATABASE_URL (your DB), JWT_SECRET, AI_SERVICE_TOKEN …
+npm ci
+npx prisma generate
+npx prisma migrate deploy     # applies pending migrations to DATABASE_URL (non-destructive; be deliberate on Neon)
+npm run db:seed               # LOCAL databases only — refuses Neon
+npm run dev                   # http://localhost:4000  (Swagger: /api/docs)
+npm run dev:worker            # optional notification worker
+
+# AI / analytics service
+cd ../ai-service
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env          # DATABASE_URL, SERVICE_TOKEN (= AI_SERVICE_TOKEN), LLM_*
+uvicorn app.main:app --port 8000
+
+# Frontend
+cd ../frontend
+cp .env.example .env.local    # NEXT_PUBLIC_API_URL
+npm ci && npm run dev         # http://localhost:3000
+```
+Production build of the frontend: `npm run build && node .next/standalone/server.js`. Copy `.next/static` and `public` next to it, as the Dockerfile does.
+
+If Prisma's engine download is blocked on your network, `npm run db:migrate:fallback` applies the same SQL migrations with node-postgres.
+
+## 16. Docker
+```bash
+cp .env.example .env
+# A) External DB (e.g. Neon): set DATABASE_URL (+ secrets). No local DB, no automatic migrations:
+docker compose up --build
+#    apply migrations deliberately:   docker compose --profile migrate run --rm migrate
+# B) Disposable local DB with synthetic seed data:
+#    DATABASE_URL=postgresql://medicore:<POSTGRES_PASSWORD>@postgres:5432/medicore  and  SEED_ON_START=true
+docker compose --profile local-db up --build
+```
+| Service | Notes |
+|---|---|
+| `frontend` | Next.js standalone, uid 1000, port 3000 |
+| `backend` | Express API, uid 1000, port 4000, health check on `/ready` |
+| `worker` | Notification worker; health check reads a heartbeat file |
+| `ai-service` | uid 10001; no host port; reaches the LLM provider through the `app` network |
+| `redis` | Cache on the internal network |
+| `postgres` | `local-db` profile only; persistent volume; internal network; no host port |
+| `migrate` | One-shot `prisma migrate deploy` (+ seed only if `SEED_ON_START=true` and the database is local) |
+
+All services drop Linux capabilities, set `no-new-privileges`, have resource limits and health checks. Images take no secrets at build time. The frontend only receives the public `NEXT_PUBLIC_API_URL` build argument.
+
+## 17. Testing
+```bash
+cd backend    && npm test        # 10 files / 94 tests (needs TEST_DATABASE_URL → local *_test DB)
+cd ai-service && pytest -q       # 44 tests (forced mock provider, fake HTTP transports)
+cd frontend   && npm test        # 16 tests
+```
+CI (`.github/workflows/ci.yml`) runs lint, type checks, all tests, migration application, production builds, a runtime dependency check and a Docker build plus health-check smoke test. See `docs/ci-cd.md`. The latest local run is recorded in `docs/test-evidence.md`.
+
+### Live LLM
+The assistant works without any key (deterministic mock, clearly labelled "Mock (no LLM configured)"). To use a real model, set `LLM_PROVIDER`, `LLM_API_KEY` and optionally `LLM_MODEL` for the ai-service. Then verify with `python -m scripts.llm_smoke` or **Settings → Run live LLM check** (admin). Full guide: `docs/llm-setup.md`.
+
+## 18. API documentation
+- Swagger UI: `http://localhost:4000/api/docs`. Raw spec: `/api/openapi.json` (copy in `docs/openapi.json`).
+- Postman: `docs/postman/MediCore.postman_collection.json`. Running *Auth → login* stores the token.
+- Reference with examples and error codes: `docs/api-documentation.md`.
+
+## 19. Deployment
+See `docs/deployment.md` (production checklist) and `docs/ci-cd.md` (manual GHCR image release) for the HTTPS reverse proxy, secret management, backups and restore validation, monitoring and audit retention.
+
+## 20. Demo credentials (synthetic)
+All accounts use the password **`Password123!`**
+
+| Role | Email |
+|---|---|
+| Administrator | admin@medicore.test |
+| Receptionist | reception@medicore.test |
+| Doctor | dr.sharma@medicore.test (also dr.iyer, dr.khan, dr.nair, dr.bose, dr.gupta) |
+| Nurse | nurse@medicore.test |
+| Lab technician | lab@medicore.test |
+| Billing officer | billing@medicore.test |
+| Patient | patient@medicore.test (also patient2@medicore.test) |
+
+## 21. Known limitations
+See `docs/limitations.md` and the honest status of each assessment in `docs/assessment-matrix.md`. In short:
+- Notifications go to a sandbox. They are logged, not delivered.
+- FHIR is a local facade. External exchange only happens when `FHIR_SERVER_URL` is configured, and it has not been tested against a live server.
+- Embeddings/pgvector retrieval and an MCP server are **not** implemented.
+- The agent is a deterministic state machine, not LangGraph.
+- Live LLM answers are implemented and tested against fake HTTP providers. **They have not been verified against a real provider, because that needs your API key.**
+- The Docker images have not been built in my workspace (Docker Hub is blocked there). The CI `docker` job builds them and runs a health-check smoke test.
+- Deployment, protected branches and the incident simulation are documented procedures. They have not been carried out.

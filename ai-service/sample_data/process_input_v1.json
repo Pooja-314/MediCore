@@ -1,0 +1,16 @@
+{
+  "_provenance": "Hand-written synthetic sample v1 (2026-12). Not derived from any real patient. Contains deliberate defects: duplicate id, invalid status, malformed timestamp, wrong unit, non-numeric value.",
+  "appointments": [
+    {"id": "A-1", "department": "Cardiology", "status": "COMPLETED", "scheduled_start": "2026-11-02T04:00:00Z", "checked_in_at": "2026-11-02T03:50:00Z", "seen_at": "2026-11-02T04:12:00Z"},
+    {"id": "A-1", "department": "Cardiology", "status": "COMPLETED", "scheduled_start": "2026-11-02T04:00:00Z"},
+    {"id": "A-2", "department": "Pediatrics", "status": "CANCELLED", "scheduled_start": "2026-11-02T05:00:00Z"},
+    {"id": "A-3", "department": "Pediatrics", "status": "MAYBE", "scheduled_start": "2026-11-02T06:00:00Z"},
+    {"id": "A-4", "department": "General Medicine", "status": "NO_SHOW", "scheduled_start": "02/11/2026 9am"}
+  ],
+  "lab_results": [
+    {"id": "L-1", "test_code": "BMP", "analyte": "Glucose", "value": "6.1", "unit": "mmol/L", "ordered_at": "2026-11-02T04:20:00Z", "completed_at": "2026-11-02T07:20:00Z"},
+    {"id": "L-2", "test_code": "CBC", "analyte": "Hemoglobin", "value": "135", "unit": "g/L", "ordered_at": "2026-11-02T04:20:00Z", "completed_at": "2026-11-02T05:00:00Z"},
+    {"id": "L-3", "test_code": "CBC", "analyte": "WBC", "value": "high", "unit": "10^3/uL"},
+    {"id": "L-4", "test_code": "BMP", "analyte": "Sodium", "value": "140", "unit": "mg/dL"}
+  ]
+}

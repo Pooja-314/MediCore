@@ -1,0 +1,160 @@
+# MediCore container stack (synthetic data only).
+#
+# Two ways to run:
+#   A) External database (e.g. your Neon PostgreSQL) — no local DB container, no automatic migrations:
+#        cp .env.example .env   # set DATABASE_URL to the external DB, secrets, etc.
+#        docker compose up --build
+#      Apply migrations to an external DB only deliberately:  docker compose --profile migrate run --rm migrate
+#
+#   B) Fully local, disposable database (safe for demos/tests; seeds synthetic data):
+#        DATABASE_URL=postgresql://medicore:<POSTGRES_PASSWORD>@postgres:5432/medicore
+#        docker compose --profile local-db up --build
+#
+# Safety: the seed script refuses non-local and managed-cloud (Neon) hosts regardless of SEED_ON_START.
+name: medicore
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+  DB_POOL_MAX: ${DB_POOL_MAX:-10}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  TRUST_PROXY: ${TRUST_PROXY:-1}
+  REDIS_URL: redis://redis:6379
+  AI_SERVICE_URL: http://ai-service:8000
+  AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?set AI_SERVICE_TOKEN in .env}
+  AI_ENABLED: ${AI_ENABLED:-true}
+  AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-30000}
+  FHIR_SERVER_URL: ${FHIR_SERVER_URL:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-medicore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+      POSTGRES_DB: ${POSTGRES_DB:-medicore}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [private] # not published to the host
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+
+  redis:
+    <<: *hardening
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  migrate:
+    build: { context: ./backend, target: migrate }
+    profiles: ["local-db", "migrate"]
+    environment:
+      <<: *backend-env
+      NODE_ENV: development
+      SEED_ON_START: ${SEED_ON_START:-false}
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+    networks: [private, app]
+    restart: "no"
+
+  backend:
+    <<: *hardening
+    build: { context: ./backend, target: runtime }
+    environment:
+      <<: *backend-env
+      NOTIFICATION_WORKER_INLINE: "false"
+    ports: ["${BACKEND_PORT:-4000}:4000"]
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+      migrate: { condition: service_completed_successfully, required: false }
+      redis: { condition: service_healthy }
+      ai-service: { condition: service_healthy }
+    networks: [private, app]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+
+  worker:
+    <<: *hardening
+    build: { context: ./backend, target: runtime }
+    command: ["node", "dist/worker.js"]
+    environment: *backend-env
+    healthcheck:
+      test: ["CMD", "node", "-e", "const s=require('fs').statSync('/tmp/medicore-worker-heartbeat');process.exit(Date.now()-s.mtimeMs<60000?0:1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+      migrate: { condition: service_completed_successfully, required: false }
+    networks: [private, app]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+  ai-service:
+    <<: *hardening
+    build: ./ai-service
+    environment:
+      ENVIRONMENT: production
+      # Prefer a read-only database role for analytics (see docs/deployment.md); defaults to DATABASE_URL.
+      DATABASE_URL: ${AI_DATABASE_URL:-${DATABASE_URL}}
+      SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-15}
+      LLM_TOTAL_TIMEOUT_SECONDS: ${LLM_TOTAL_TIMEOUT_SECONDS:-25}
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+    networks: [private, app] # no published port: only the backend calls it; `app` gives egress to the LLM provider
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+
+  frontend:
+    <<: *hardening
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api/v1}
+    ports: ["${FRONTEND_PORT:-3000}:3000"]
+    depends_on:
+      backend: { condition: service_healthy }
+    networks: [app]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+networks:
+  private:
+    internal: true # postgres/redis have no internet access and no host ports
+  app: {}
+
+volumes:
+  pgdata:

@@ -1,0 +1,593 @@
+// MediCore relational schema (synthetic data only).
+// Extra DB-level constraints (exclusion constraint for appointment overlap,
+// CHECK constraints) live in prisma/migrations/*_constraints/migration.sql.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+  engineType      = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  PATIENT
+  RECEPTIONIST
+  DOCTOR
+  NURSE
+  LAB_TECHNICIAN
+  BILLING_OFFICER
+  ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNKNOWN
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum EncounterStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum EncounterType {
+  OUTPATIENT
+  INPATIENT
+  EMERGENCY
+  FOLLOW_UP
+  TELEHEALTH
+}
+
+enum DiagnosisType {
+  PRIMARY
+  SECONDARY
+}
+
+enum PrescriptionStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum LabPriority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
+enum LabOrderStatus {
+  ORDERED
+  SAMPLE_COLLECTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum LabFlag {
+  NORMAL
+  LOW
+  HIGH
+  CRITICAL
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  UPI
+  INSURANCE
+  BANK_TRANSFER
+}
+
+enum ConsentType {
+  TREATMENT
+  DATA_SHARING
+  AI_PROCESSING
+  RESEARCH
+}
+
+enum ConsentStatus {
+  GRANTED
+  REVOKED
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILURE
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum WaitlistStatus {
+  WAITING
+  OFFERED
+  BOOKED
+  REMOVED
+}
+
+enum WorkflowState {
+  RECEIVED
+  VALIDATED
+  SLOTS_PROPOSED
+  AWAITING_CONFIRMATION
+  BOOKING
+  COMPLETED
+  FAILED
+  ESCALATED
+  CANCELLED
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        RoleName @unique
+  description String
+  users       User[]
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  roleName     RoleName
+  role         Role      @relation(fields: [roleName], references: [name])
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  patient        Patient?
+  doctor         Doctor?
+  staff          Staff?
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  aiInteractions AiInteraction[]
+  workflows      AgentWorkflow[] @relation("WorkflowOwner")
+
+  @@index([roleName])
+}
+
+model Department {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  code        String   @unique
+  description String?
+  location    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  doctors      Doctor[]
+  staff        Staff[]
+  appointments Appointment[]
+  waitlist     WaitlistEntry[]
+}
+
+model Doctor {
+  id              String     @id @default(uuid()) @db.Uuid
+  userId          String     @unique @db.Uuid
+  user            User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  departmentId    String     @db.Uuid
+  department      Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  firstName       String
+  lastName        String
+  specialization  String
+  licenseNumber   String     @unique
+  phone           String?
+  consultationFee Decimal    @default(500) @db.Decimal(10, 2)
+  timezone        String     @default("Asia/Kolkata")
+  workdayStartMin Int        @default(540) // minutes after local midnight (09:00)
+  workdayEndMin   Int        @default(1020) // 17:00
+  slotMinutes     Int        @default(30)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  appointments  Appointment[]
+  encounters    Encounter[]
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+  waitlist      WaitlistEntry[]
+
+  @@index([departmentId])
+}
+
+model Staff {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @unique @db.Uuid
+  user         User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  departmentId String?     @db.Uuid
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  firstName    String
+  lastName     String
+  position     String
+  phone        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Patient {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String?   @unique @db.Uuid
+  user                  User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  mrn                   String    @unique
+  firstName             String
+  lastName              String
+  dateOfBirth           DateTime  @db.Date
+  gender                Gender
+  phone                 String?
+  email                 String?
+  address               String?
+  bloodGroup            String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  isDeleted             Boolean   @default(false)
+  deletedAt             DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  appointments  Appointment[]
+  encounters    Encounter[]
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+  invoices      Invoice[]
+  consents      Consent[]
+  waitlist      WaitlistEntry[]
+
+  @@index([lastName, firstName])
+  @@index([isDeleted])
+}
+
+model Appointment {
+  id                 String            @id @default(uuid()) @db.Uuid
+  patientId          String            @db.Uuid
+  patient            Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId           String            @db.Uuid
+  doctor             Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  departmentId       String            @db.Uuid
+  department         Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  startTime          DateTime          @db.Timestamptz(6)
+  endTime            DateTime          @db.Timestamptz(6)
+  status             AppointmentStatus @default(SCHEDULED)
+  reason             String?
+  notes              String?
+  cancellationReason String?
+  checkedInAt        DateTime?         @db.Timestamptz(6)
+  seenAt             DateTime?         @db.Timestamptz(6)
+  idempotencyKey     String?           @unique
+  createdById        String?           @db.Uuid
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  encounter Encounter?
+  invoices  Invoice[]
+
+  @@index([doctorId, startTime])
+  @@index([patientId, startTime])
+  @@index([status])
+  @@index([startTime])
+}
+
+model WaitlistEntry {
+  id            String         @id @default(uuid()) @db.Uuid
+  patientId     String         @db.Uuid
+  patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  departmentId  String         @db.Uuid
+  department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  doctorId      String?        @db.Uuid
+  doctor        Doctor?        @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  preferredDate DateTime       @db.Date
+  status        WaitlistStatus @default(WAITING)
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([departmentId, status, createdAt])
+}
+
+model Encounter {
+  id             String          @id @default(uuid()) @db.Uuid
+  patientId      String          @db.Uuid
+  patient        Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId       String          @db.Uuid
+  doctor         Doctor          @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointmentId  String?         @unique @db.Uuid
+  appointment    Appointment?    @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  type           EncounterType   @default(OUTPATIENT)
+  status         EncounterStatus @default(PLANNED)
+  chiefComplaint String
+  notes          String?
+  vitals         Json?
+  startedAt      DateTime?       @db.Timestamptz(6)
+  endedAt        DateTime?       @db.Timestamptz(6)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  diagnoses     Diagnosis[]
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+  invoices      Invoice[]
+
+  @@index([patientId, createdAt])
+  @@index([doctorId, createdAt])
+  @@index([status])
+}
+
+model Diagnosis {
+  id           String        @id @default(uuid()) @db.Uuid
+  encounterId  String        @db.Uuid
+  encounter    Encounter     @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  code         String
+  description  String
+  type         DiagnosisType @default(PRIMARY)
+  recordedById String        @db.Uuid
+  createdAt    DateTime      @default(now())
+
+  @@index([encounterId])
+  @@index([code])
+}
+
+model Medication {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String         @unique
+  genericName   String
+  form          String
+  strength      String
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  prescriptions Prescription[]
+}
+
+model Prescription {
+  id           String             @id @default(uuid()) @db.Uuid
+  encounterId  String             @db.Uuid
+  encounter    Encounter          @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  patientId    String             @db.Uuid
+  patient      Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId     String             @db.Uuid
+  doctor       Doctor             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  medicationId String             @db.Uuid
+  medication   Medication         @relation(fields: [medicationId], references: [id], onDelete: Restrict)
+  dosage       String
+  frequency    String
+  durationDays Int
+  instructions String?
+  status       PrescriptionStatus @default(ACTIVE)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([patientId, status])
+  @@index([encounterId])
+}
+
+model LabOrder {
+  id          String         @id @default(uuid()) @db.Uuid
+  patientId   String         @db.Uuid
+  patient     Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  encounterId String?        @db.Uuid
+  encounter   Encounter?     @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  doctorId    String         @db.Uuid
+  doctor      Doctor         @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  testCode    String
+  testName    String
+  priority    LabPriority    @default(ROUTINE)
+  status      LabOrderStatus @default(ORDERED)
+  notes       String?
+  orderedAt   DateTime       @default(now()) @db.Timestamptz(6)
+  collectedAt DateTime?      @db.Timestamptz(6)
+  completedAt DateTime?      @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt
+
+  results LabResult[]
+
+  @@index([status, priority])
+  @@index([patientId, orderedAt])
+}
+
+model LabResult {
+  id             String   @id @default(uuid()) @db.Uuid
+  labOrderId     String   @db.Uuid
+  labOrder       LabOrder @relation(fields: [labOrderId], references: [id], onDelete: Restrict)
+  analyte        String
+  value          String
+  numericValue   Decimal? @db.Decimal(12, 4)
+  unit           String?
+  referenceRange String?
+  flag           LabFlag  @default(NORMAL)
+  resultedById   String   @db.Uuid
+  resultedAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([labOrderId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid()) @db.Uuid
+  invoiceNumber String        @unique
+  patientId     String        @db.Uuid
+  patient       Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  appointmentId String?       @db.Uuid
+  appointment   Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  encounterId   String?       @db.Uuid
+  encounter     Encounter?    @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  status        InvoiceStatus @default(ISSUED)
+  subtotal      Decimal       @db.Decimal(12, 2)
+  tax           Decimal       @default(0) @db.Decimal(12, 2)
+  total         Decimal       @db.Decimal(12, 2)
+  amountPaid    Decimal       @default(0) @db.Decimal(12, 2)
+  dueDate       DateTime?     @db.Date
+  issuedAt      DateTime      @default(now())
+  createdById   String        @db.Uuid
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@index([patientId, status])
+  @@index([status])
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid()) @db.Uuid
+  invoiceId   String  @db.Uuid
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(12, 2)
+  amount      Decimal @db.Decimal(12, 2)
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  invoiceId      String        @db.Uuid
+  invoice        Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount         Decimal       @db.Decimal(12, 2)
+  method         PaymentMethod
+  reference      String?
+  idempotencyKey String        @unique
+  receivedById   String        @db.Uuid
+  paidAt         DateTime      @default(now())
+
+  @@index([invoiceId])
+}
+
+model Consent {
+  id           String        @id @default(uuid()) @db.Uuid
+  patientId    String        @db.Uuid
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  type         ConsentType
+  status       ConsentStatus @default(GRANTED)
+  grantedAt    DateTime      @default(now())
+  revokedAt    DateTime?
+  expiresAt    DateTime?
+  notes        String?
+  recordedById String        @db.Uuid
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([patientId, type])
+  @@index([status])
+}
+
+model AuditLog {
+  id         String       @id @default(uuid()) @db.Uuid
+  userId     String?      @db.Uuid
+  user       User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  role       RoleName?
+  action     String
+  entityType String
+  entityId   String?
+  patientId  String?      @db.Uuid
+  outcome    AuditOutcome @default(SUCCESS)
+  requestId  String?
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime     @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+  @@index([patientId, createdAt])
+  @@index([createdAt])
+  @@index([outcome])
+}
+
+model Notification {
+  id             String              @id @default(uuid()) @db.Uuid
+  userId         String?             @db.Uuid
+  user           User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  channel        NotificationChannel
+  recipient      String
+  subject        String
+  body           String
+  status         NotificationStatus  @default(PENDING)
+  attempts       Int                 @default(0)
+  lastError      String?
+  idempotencyKey String              @unique
+  sentAt         DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model AgentWorkflow {
+  id             String        @id @default(uuid()) @db.Uuid
+  type           String        @default("APPOINTMENT_BOOKING")
+  ownerId        String        @db.Uuid
+  owner          User          @relation("WorkflowOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  state          WorkflowState @default(RECEIVED)
+  input          Json
+  proposedSlots  Json?
+  selectedSlot   Json?
+  appointmentId  String?       @db.Uuid
+  idempotencyKey String        @unique
+  attempts       Int           @default(0)
+  error          String?
+  approvedById   String?       @db.Uuid
+  approvedAt     DateTime?
+  history        Json          @default("[]")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([ownerId, createdAt])
+  @@index([state])
+}
+
+model AiInteraction {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           RoleName
+  conversationId String
+  intent         String
+  promptVersion  String
+  provider       String
+  model          String?
+  status         String
+  degraded       Boolean  @default(false)
+  latencyMs      Int
+  questionChars  Int
+  answer         String
+  sources        Json?
+  correlationId  String
+  feedback       Int? // 1 helpful, -1 not helpful
+  feedbackNote   String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([conversationId])
+}
