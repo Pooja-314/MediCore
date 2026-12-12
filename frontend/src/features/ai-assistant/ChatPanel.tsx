@@ -19,6 +19,7 @@ export const SUGGESTIONS = [
   "What is the laboratory backlog?",
   "Summarize today's hospital operations",
   "Show appointment utilization statistics",
+  "How late can a patient cancel an appointment?",
 ];
 
 export function ChatPanel({ onBook }: { onBook: () => void }) {
@@ -117,6 +118,7 @@ export function ChatPanel({ onBook }: { onBook: () => void }) {
                   )}
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                     <ModeBadge meta={m.meta} />
+                    {m.meta.intent === "KNOWLEDGE" && m.meta.citations?.length > 0 && <span>Grounded in {m.meta.citations.length} cited passage{m.meta.citations.length > 1 ? "s" : ""}</span>}
                     <span>{m.meta.latencyMs} ms</span>
                     <span className="ml-auto flex gap-1">
                       <button aria-label="Helpful" onClick={() => feedback(i, 1)} className={cx("rounded p-1 hover:bg-white", m.meta.feedback === 1 && "text-emerald-600")}><ThumbsUp className="h-3.5 w-3.5" /></button>
@@ -163,7 +165,7 @@ const MODE_LABEL: Record<string, { text: string; color: "teal" | "blue" | "amber
 /** Always states truthfully how an answer was produced (live model vs mock/fallback template). */
 export function ModeBadge({ meta }: { meta: any }) {
   const mode = meta.mode ?? (meta.status === "refused" ? "guardrail" : meta.degraded ? "template" : "mock");
-  const m = MODE_LABEL[mode] ?? MODE_LABEL.mock;
+  const m = meta.intent === "KNOWLEDGE" && mode === "policy" ? { text: "No approved source", color: "amber" as const, note: undefined } : (MODE_LABEL[mode] ?? MODE_LABEL.mock);
   return (
     <>
       <Badge color={m.color}>{mode === "live" ? `${m.text} · ${meta.provider}${meta.model ? ` / ${meta.model}` : ""}` : m.text}</Badge>

@@ -1,5 +1,6 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 const TOKEN_KEY = "medicore.token";
+const REFRESH_KEY = "medicore.refresh";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: any) {
@@ -15,10 +16,37 @@ export interface Paged<T> {
 export const tokenStore = {
   get: () => (typeof window === "undefined" ? null : window.localStorage.getItem(TOKEN_KEY)),
   set: (t: string) => window.localStorage.setItem(TOKEN_KEY, t),
-  clear: () => window.localStorage.removeItem(TOKEN_KEY),
+  getRefresh: () => (typeof window === "undefined" ? null : window.localStorage.getItem(REFRESH_KEY)),
+  setSession: (s: { token: string; refreshToken?: string }) => {
+    window.localStorage.setItem(TOKEN_KEY, s.token);
+    if (s.refreshToken) window.localStorage.setItem(REFRESH_KEY, s.refreshToken);
+  },
+  clear: () => {
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.localStorage.removeItem(REFRESH_KEY);
+  },
 };
 
-type Opts = { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; raw?: boolean };
+let refreshing: Promise<boolean> | null = null;
+/** Exchanges the refresh token once (shared by concurrent 401s). Returns false if the user must sign in again. */
+export function refreshSession(): Promise<boolean> {
+  const rt = tokenStore.getRefresh();
+  if (!rt) return Promise.resolve(false);
+  refreshing ??= fetch(`${API_URL}/auth/refresh`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken: rt }) })
+    .then(async (r) => {
+      if (!r.ok) return false;
+      const b = await r.json();
+      tokenStore.setSession(b.data);
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+type Opts = { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; raw?: boolean; retried?: boolean };
 
 /** Thin fetch wrapper: attaches the JWT, unwraps the {success,data,meta} envelope and normalises errors. */
 export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
@@ -38,6 +66,9 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
   const ct = res.headers.get("content-type") ?? "";
   const body = ct.includes("json") ? await res.json().catch(() => null) : null;
   if (!res.ok) {
+    if (res.status === 401 && body?.error?.code === "TOKEN_EXPIRED" && !opts.retried && typeof window !== "undefined" && (await refreshSession())) {
+      return api<T>(path, { ...opts, retried: true });
+    }
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/login")) {
       tokenStore.clear();
       window.dispatchEvent(new Event("medicore:logout"));

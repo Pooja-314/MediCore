@@ -9,6 +9,7 @@ import { PrismaClient, type RoleName } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { zonedToUtc, utcToZoned } from "../src/utils/time";
 import { assertDestructiveAllowed, safeDbLabel } from "../src/utils/db-safety";
+import { execFileSync } from "child_process";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
@@ -37,7 +38,7 @@ const DX = [
 async function wipe() {
   // AuditLog is append-only via trigger; temporarily disable it for a clean demo reset.
   await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" DISABLE TRIGGER audit_log_no_update');
-  const tables = ["AiInteraction", "AgentWorkflow", "Notification", "AuditLog", "Payment", "InvoiceItem", "Invoice", "LabResult", "LabOrder", "Prescription", "Diagnosis", "Encounter", "WaitlistEntry", "Appointment", "Consent", "Medication", "Patient", "Staff", "Doctor", "User", "Department", "Role"];
+  const tables = ["KnowledgeChunk", "KnowledgeDocument", "RefreshToken", "RevokedToken", "AiInteraction", "AgentWorkflow", "Notification", "AuditLog", "Payment", "InvoiceItem", "Invoice", "LabResult", "LabOrder", "Prescription", "Diagnosis", "Encounter", "WaitlistEntry", "Appointment", "Consent", "Medication", "Patient", "Staff", "Doctor", "User", "Department", "Role"];
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(", ")} CASCADE`);
   await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" ENABLE TRIGGER audit_log_no_update');
 }
@@ -361,6 +362,12 @@ async function main() {
   await prisma.waitlistEntry.create({ data: { patientId: patients[5].id, departmentId: dept("CARD").id, preferredDate: new Date(now.getTime() + 3 * 86400000) } });
   await prisma.auditLog.create({ data: { userId: admin.id, role: "ADMIN", action: "SEED_DATA_LOADED", entityType: "System", metadata: { patients: patients.length, appointments: apptCount } } });
 
+  // Synthetic SOP/policy documents for role-scoped retrieval (RAG). Uses the AI service embedder when reachable.
+  // Runs as a child process so the seed itself keeps its minimal environment requirements.
+  execFileSync("npx", ["tsx", "scripts/ingest-knowledge.ts"], {
+    env: { ...process.env, JWT_SECRET: process.env.JWT_SECRET || "seed-ingestion-placeholder-not-used-for-signing" },
+    stdio: "inherit",
+  });
   console.log(`Seeded: ${depts.length} departments, ${doctors.length} doctors, ${patients.length} patients, ${apptCount} appointments. Password for all demo users: ${PASSWORD}`);
 }
 

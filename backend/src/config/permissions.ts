@@ -42,6 +42,8 @@ export const PERMISSIONS = {
   "ai:use": ["PATIENT", "RECEPTIONIST", "DOCTOR", "NURSE", "LAB_TECHNICIAN", "BILLING_OFFICER", "ADMIN"],
   "agent:booking": ["RECEPTIONIST", "ADMIN", "PATIENT"],
   "notification:read": ["ADMIN", "RECEPTIONIST"],
+  "knowledge:read": ["PATIENT", "RECEPTIONIST", "DOCTOR", "NURSE", "LAB_TECHNICIAN", "BILLING_OFFICER", "ADMIN"],
+  "knowledge:manage": ["ADMIN"],
 } as const satisfies Record<string, readonly RoleName[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

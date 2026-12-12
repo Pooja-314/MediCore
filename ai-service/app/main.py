@@ -10,8 +10,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.analytics.repository import DataRepository, PostgresRepository
-from app.api import ai, analytics
+from app.api import ai, analytics, knowledge
 from app.config import get_settings
+from app.knowledge.embeddings import build_embedder
 from app.services.llm import build_provider
 
 
@@ -32,6 +33,7 @@ def create_app(repo: DataRepository | None = None) -> FastAPI:
     app = FastAPI(title="MediCore Analytics & AI Service", version="1.0.0", description="Operational analytics over synthetic data. No medical diagnoses or treatment recommendations.")
     app.state.repo = repo if repo is not None else (PostgresRepository(settings.database_url) if settings.database_url else None)
     app.state.llm, app.state.llm_status = build_provider(settings)
+    app.state.embedder, app.state.embedder_problem = build_embedder(settings.embedding_provider, settings.embedding_base_url, settings.embedding_api_key, settings.embedding_model)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
@@ -71,6 +73,7 @@ def create_app(repo: DataRepository | None = None) -> FastAPI:
 
     app.include_router(analytics.router)
     app.include_router(ai.router)
+    app.include_router(knowledge.router)
     return app
 
 

@@ -4,13 +4,14 @@
 
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["driverAdapters"]
+  previewFeatures = ["driverAdapters", "postgresqlExtensions"]
   engineType      = "client"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector, btree_gist]
 }
 
 enum RoleName {
@@ -176,6 +177,7 @@ model User {
   notifications  Notification[]
   aiInteractions AiInteraction[]
   workflows      AgentWorkflow[] @relation("WorkflowOwner")
+  refreshTokens  RefreshToken[]
 
   @@index([roleName])
 }
@@ -590,4 +592,83 @@ model AiInteraction {
 
   @@index([userId, createdAt])
   @@index([conversationId])
+}
+
+/// Rotating refresh tokens (stored as SHA-256 hashes). A reused (already rotated) token revokes its whole family.
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  ipAddress    String?
+  userAgent    String?
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Deny-list of access-token IDs (jti) revoked before expiry (logout / incident containment).
+model RevokedToken {
+  jti       String   @id
+  userId    String?  @db.Uuid
+  reason    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+enum KnowledgeStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// Approved operational knowledge (SOPs, policies) for grounded retrieval. Synthetic content only.
+model KnowledgeDocument {
+  id             String           @id @default(uuid()) @db.Uuid
+  tenantId       String           @default("medicore")
+  slug           String
+  title          String
+  source         String
+  content        String
+  contentHash    String
+  version        Int              @default(1)
+  accessRoles    RoleName[]
+  status         KnowledgeStatus  @default(ACTIVE)
+  riskFlags      String[]         @default([])
+  retentionUntil DateTime?
+  createdById    String?          @db.Uuid
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+  chunks         KnowledgeChunk[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, status])
+}
+
+/// Embedded chunk. `embedding` is a pgvector column (256 dims) managed with raw SQL.
+model KnowledgeChunk {
+  id               String                     @id @default(uuid()) @db.Uuid
+  documentId       String                     @db.Uuid
+  document         KnowledgeDocument          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  tenantId         String                     @default("medicore")
+  chunkIndex       Int
+  content          String
+  contentHash      String
+  tokenCount       Int
+  accessRoles      RoleName[]
+  riskFlags        String[]                   @default([])
+  embedding        Unsupported("vector(256)")?
+  embeddingModel   String
+  embeddingVersion String
+  createdAt        DateTime                   @default(now())
+
+  @@unique([documentId, chunkIndex])
+  @@index([tenantId, embeddingVersion])
 }

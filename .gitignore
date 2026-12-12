@@ -8,3 +8,11 @@ dist/
 __pycache__/
 coverage/
 *.log
+
+# database dumps (contain data)
+backups/
+*.dump
+
+# Playwright
+frontend/playwright-report/
+frontend/test-results/

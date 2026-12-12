@@ -1,24 +1,30 @@
 # Test evidence
 
-Captured 2026-12-12T10:39Z in the development workspace (Node v22.23.5, Python 3.13, local PostgreSQL 16 test database `medicore_test` — never Neon). Re-run with the commands in the README.
+Latest run: **2026-12-12**, branch `feat/assessment-improvements`, in the development workspace. Environment: Node v22.23.5, Python 3.12, local PostgreSQL 16 + pgvector (`medicore_test`, `medicore_e2e_test`; **never Neon**). Re-run with the commands in the README. The per-test listings below this table are from the earlier session and cover the original suites.
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests (Vitest + Supertest, real local PostgreSQL) | `cd backend && npm test` | **94 passed / 0 failed** (10 files; previously 66/7 — all preserved) |
-| AI service tests | `cd ai-service && pytest -q` | **44 passed / 0 failed** (previously 25) |
-| Frontend tests | `cd frontend && npm test` | **16 passed / 0 failed** (previously 13) |
+| Backend tests (Vitest + Supertest, real local PostgreSQL + pgvector) | `cd backend && npm test` | **132 passed / 0 failed** (17 files; was 94 — all preserved) |
+| ↳ new suites | `knowledge`, `knowledge-contract`, `sessions`, `ops`, `mcp`, `evals`, `incident-drills` | 38 new tests |
+| AI evaluation, fallback path | `npm run eval` | thresholds met: success 96.7 %, intent 100 %, refusal 100 %, citation P/R 100 %/100 %, grounded 100 %, **0 leaks**, p95 ≈ 340 ms (`backend/evals/reports/fallback.md`) |
+| AI evaluation through FastAPI (mock provider) | `EVAL_AI_SERVICE_URL=… npm run eval` | thresholds met: success 96.7 %, citation precision 90.9 %, recall 100 %, **0 leaks**, p95 ≈ 40 ms (`reports/ai-service.md`); known failing case `rag-09` |
+| Incident drills D1–D8 | `npx vitest run tests/incident-drills.test.ts` | **8/8 PASS** → `docs/incidents/drill-report.md` |
+| AI service tests | `cd ai-service && pytest -q` | **61 passed / 0 failed** (was 44) |
+| Frontend unit tests | `cd frontend && npm test` | **18 passed / 0 failed** (was 16) |
+| Playwright E2E (real API, seeded disposable DB, Chrome) | `npm run e2e:build && npm run e2e` | **13 passed**, 1 skipped (evidence capture, run separately with `E2E_SCREENSHOTS=1` → `docs/evidence/screenshots/`) |
 | Backend lint / types / build | `npm run lint -- --max-warnings=0`, `npm run typecheck`, `npm run build` | pass |
-| AI service lint / format | `ruff check`, `ruff format --check` | pass |
-| Frontend lint / types / production build | `next lint`, `tsc --noEmit`, `next build` | pass; standalone `server.js` present; no server-secret names in client bundle |
-| Prisma schema validation | `npx prisma validate` | **not run here** (engine download blocked in workspace); runs in CI |
-| Workflow lint | `actionlint .github/workflows/*.yml` | pass |
-| Dockerfile lint | `hadolint` (DL3008/DL3013 ignored: apt/pip pinning) | pass |
-| Compose validation | `docker compose config -q` (default and `local-db` profiles) | pass |
-| Docker image build / container health | CI `docker` job | **not run here** (Docker Hub blocked in workspace) |
-| Production runtime (outside Docker) | backend `node dist/server.js` with prod-only deps; worker heartbeat; ai-service `ENVIRONMENT=production`; Next.js standalone server | `/health`, `/ready` (db up, redis up), login OK; worker wrote heartbeat; insecure prod configs refused |
-| E2E smoke (Playwright, headless Chrome, production builds) | 7 roles × all nav pages; admin AI chat; Settings live check | no page errors or failed loads; chat labelled "Mock (no LLM configured)"; live check reported `not configured` |
-| LLM wiring (local OpenAI-compatible stand-in, not a real LLM) | backend → ai-service → HTTP provider | `mode: live`, bearer auth received, question redacted, no patient identifiers in context, key absent from logs; provider down → `mode: fallback, reason: network_error` |
-| Real LLM provider | — | **not verified** (no API key available) |
+| AI service lint / format / audit | `ruff check`, `ruff format --check`, `pip-audit -r requirements.txt` | pass; **no known vulnerabilities** |
+| Frontend lint / types / production build | `next lint`, `tsc --noEmit`, `next build` | pass; standalone present; no server-secret names in the client bundle |
+| Migrations, empty database | `apply-migrations.ts` on a fresh DB | 3 migrations applied; extensions `vector`, `btree_gist` |
+| Migrations, populated database | new migration applied on top of the seeded dev DB | applied without data loss; ingestion then created 9 documents / 12 chunks |
+| Ingestion through the real AI service (mock embedder) | `npm run knowledge:ingest -- --reindex` with `AI_SERVICE_URL` set | 12/12 chunks stored with `embeddingModel = mock-hash-v3` |
+| Backup / restore drill | `scripts/ops/backup.sh` + `restore-verify.sh` | **27 tables, 2,546 rows verified**; remote target and non-scratch name refused |
+| Dependency audit (critical gate) | `npm audit --omit=dev --audit-level=critical` (backend, frontend) | pass (high advisories accepted and documented in `limitations.md`) |
+| Workflow lint / Dockerfile lint / Compose | `actionlint`, `hadolint`, `docker compose config -q` (all profiles) | pass |
+| Docker image build / Trivy / container health | CI `docker` job | **not run here** (Docker Hub blocked); first GitHub run failed → fixed on this branch, re-run not observed |
+| `prisma validate` / `prisma migrate deploy` | CI | **not run here** (engine download blocked); runs in CI |
+| Real LLM / real embedding provider | — | **not verified** (no API key available) |
+| Live deployed URLs | — | **not verified** (blocked from the workspace) |
 
 ## Backend tests
 ```

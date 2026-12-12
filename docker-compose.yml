@@ -6,9 +6,11 @@
 #        docker compose up --build
 #      Apply migrations to an external DB only deliberately:  docker compose --profile migrate run --rm migrate
 #
-#   B) Fully local, disposable database (safe for demos/tests; seeds synthetic data):
+#   B) Fully local, disposable database (safe for demos/tests; seeds synthetic data when SEED_ON_START=true):
 #        DATABASE_URL=postgresql://medicore:<POSTGRES_PASSWORD>@postgres:5432/medicore
-#        docker compose --profile local-db up --build
+#        docker compose --profile local-db up -d --wait postgres     # start the database
+#        docker compose --profile local-db run --rm migrate          # migrations (+ seed if SEED_ON_START=true), one-shot
+#        docker compose --profile local-db up -d --wait              # everything else
 #
 # Safety: the seed script refuses non-local and managed-cloud (Neon) hosts regardless of SEED_ON_START.
 name: medicore
@@ -35,7 +37,7 @@ x-backend-env: &backend-env
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16 # PostgreSQL 16 + pgvector extension (used by the knowledge base / RAG)
     profiles: ["local-db"]
     restart: unless-stopped
     environment:
@@ -57,6 +59,9 @@ services:
   redis:
     <<: *hardening
     image: redis:7-alpine
+    # Run directly as the image's redis user (uid 999) so the entrypoint never needs chown/setuid
+    # capabilities — required because x-hardening drops ALL capabilities.
+    user: "999:999"
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     networks: [private]
     healthcheck:
@@ -70,7 +75,7 @@ services:
 
   migrate:
     build: { context: ./backend, target: migrate }
-    profiles: ["local-db", "migrate"]
+    profiles: ["migrate"] # never started by `up`; run explicitly: docker compose run --rm migrate
     environment:
       <<: *backend-env
       NODE_ENV: development
@@ -89,7 +94,6 @@ services:
     ports: ["${BACKEND_PORT:-4000}:4000"]
     depends_on:
       postgres: { condition: service_healthy, required: false }
-      migrate: { condition: service_completed_successfully, required: false }
       redis: { condition: service_healthy }
       ai-service: { condition: service_healthy }
     networks: [private, app]
@@ -110,7 +114,6 @@ services:
       retries: 3
     depends_on:
       postgres: { condition: service_healthy, required: false }
-      migrate: { condition: service_completed_successfully, required: false }
     networks: [private, app]
     deploy:
       resources:

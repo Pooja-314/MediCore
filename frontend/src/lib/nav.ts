@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Bot, Building2, CalendarDays, ClipboardList, CreditCard, FileCheck2, FlaskConical, LayoutDashboard, Pill, ScrollText, Settings, Stethoscope, Users } from "lucide-react";
+import { Activity, BarChart3, BookOpen, Bot, Building2, CalendarDays, ClipboardList, CreditCard, FileCheck2, FlaskConical, LayoutDashboard, Pill, ScrollText, Settings, Stethoscope, Users } from "lucide-react";
 
 export const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard:read" },
@@ -14,6 +14,7 @@ export const NAV = [
   { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, perm: "audit:read" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, perm: "analytics:read" },
   { href: "/ai-assistant", label: "AI Assistant", icon: Bot, perm: "ai:use" },
+  { href: "/knowledge", label: "Knowledge Base", icon: BookOpen, perm: "knowledge:read" },
   { href: "/settings", label: "Settings", icon: Settings, perm: "dashboard:read" },
 ] as const;
 

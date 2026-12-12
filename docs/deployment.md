@@ -1,4 +1,6 @@
-# Deployment guide (Assessment 14) — procedure, not yet executed
+# Deployment guide (Assessment 14)
+
+> The owner has deployed the frontend (Vercel) and the backend and AI service (Render). I could not reach these URLs from my workspace, so their health is **not verified here**. The release steps below for the `feat/assessment-improvements` changes have **not** been run against production.
 
 ## Production checklist
 - [ ] Images built by CI (`docker` job green) or released with `release-images.yml` (manual)
@@ -15,8 +17,30 @@
 - [ ] Backups and restore test scheduled; alerting on 5xx, AI fallbacks (`/ai/metrics`) and DENIED audit spikes
 
 
+## Releasing the assessment-improvements branch (owner, in order)
+1. **Review and merge** the PR from `feat/assessment-improvements`. Watch the CI jobs: backend, ai-service, frontend, ai-eval, e2e and docker.
+2. **Back up first:** create a Neon branch of production (or run `scripts/ops/backup.sh`).
+3. **Rehearse the migration on that Neon branch:** `DATABASE_URL=<branch direct URL> npx prisma migrate deploy`.
+   - It applies `20261212000200_auth_sessions_and_knowledge`.
+   - It runs `CREATE EXTENSION vector` / `btree_gist` and adds 4 tables plus indexes.
+   - It is additive: no existing column is changed or dropped.
+4. Point a preview backend at the branch and check `/ready`, login, `/api/v1/knowledge/documents` and the assistant.
+5. **Production migration** (direct endpoint): `npx prisma migrate deploy`. The new code tolerates the tables being missing, so the order of migration and deploy is not critical. Running the migration first is still preferred.
+6. **Ingest knowledge** (non-destructive upsert): `cd backend && DATABASE_URL=<prod direct URL> AI_SERVICE_URL=<ai url> AI_SERVICE_TOKEN=<token> npm run knowledge:ingest`.
+7. Optional new environment variables:
+   - Backend: `REFRESH_TOKEN_TTL_DAYS` (default 7).
+   - AI service: `EMBEDDING_*` (default mock) and `LLM_DAILY_TOKEN_BUDGET` (default 0 = unlimited).
+   - Existing variables do not change. **Existing sessions stay valid.**
+8. Smoke test:
+   - Log in.
+   - Ask "How long do refunds take?" and expect a citation.
+   - Run `GET /api/v1/ops/metrics` as admin.
+   - Sign out and confirm the old token returns 401.
+
+**Rollback:** redeploy the previous image or commit. The new tables can stay; old code ignores them. Prompt-only rollback: `PROMPT_VERSION_OVERRIDE=ops-assistant/v1.1`.
+
 ## Target (example)
-A single VM or a container platform (Render, Railway, Fly.io, ECS) with managed PostgreSQL 16 (with the `btree_gist` extension available) and managed Redis.
+A single VM or a container platform (Render, Railway, Fly.io, ECS) with managed PostgreSQL 16 (with the `btree_gist` and `vector` extensions available — Neon supports both) and managed Redis.
 
 1. **Secrets:** store `JWT_SECRET` (≥32 random bytes), `POSTGRES_PASSWORD`/`DATABASE_URL`, `AI_SERVICE_TOKEN` and `LLM_API_KEY` in the platform's secret manager, never in the repo. Rotate `JWT_SECRET` to invalidate all sessions.
 2. **Build:** `docker compose build`, or push the images built by CI to a registry. Set the `NEXT_PUBLIC_API_URL` build argument to the public API URL.

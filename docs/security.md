@@ -43,5 +43,25 @@
 | Errors | 413 for oversized bodies and JSON 404s; no stack traces | `security-config.test.ts` |
 | Containers | Numeric non-root users (1000/10001), `cap_drop: ALL`, `no-new-privileges`, Postgres and Redis on an internal network without host ports, no secrets in images (`.dockerignore` excludes `.env*`) | hadolint, CI smoke asserts non-root |
 
+## Session security (added)
+| Control | Implementation | Verified by |
+|---|---|---|
+| Revocable access tokens | Each access token has a `jti`. `authenticate` checks the `RevokedToken` deny-list. Algorithm pinned to HS256 (`alg: none` and foreign secrets rejected). Tokens issued before this change (no `jti`) stay valid until they expire, so no session is silently invalidated | `tests/sessions.test.ts` |
+| Rotating refresh tokens | 48 random bytes, stored only as SHA-256. Rotated on every use with an atomic claim. **Reuse revokes the whole family** (`REFRESH_TOKEN_REUSE_DETECTED`) | sessions tests, drill D2 |
+| Logout / containment | `POST /auth/logout` revokes the access token and its family. `POST /auth/users/:id/revoke-sessions` (admin) works together with deactivation | drill D1, E2E sign-out journey |
+| Unmigrated database tolerance | Missing session or knowledge tables degrade gracefully: login works without a refresh token, and retrieval returns no passages | code paths `isMissingTable` |
+
+## Retrieval (RAG) security
+- Every chunk carries the document's `accessRoles`. Retrieval filters by tenant, `ACTIVE`, not deleted and role **in SQL**, then again in a post-filter.
+- Restricted documents return 404 rather than 403, so their existence is not disclosed.
+- Ingestion screens for prompt-injection phrases. Flagged chunks are excluded from retrieval (drill D7).
+- Passages are presented to the model as data. The `kb-answer` prompt requires `[n]` citations, and citations to passages that were not supplied are removed (`validate_citations`).
+- Without evidence the answer is a fixed sentence and no model is called.
+- The evaluation gate requires **0** restricted-document leaks.
+
+## Supply chain (added)
+- CI checks: npm audit (blocks on critical, JSON report kept), pip-audit (blocks on any), Trivy on the three images (blocks on fixable CRITICAL), CodeQL (JS/TS + Python) and Dependabot (npm, pip, Docker, Actions).
+- Accepted high-severity advisories and their mitigations are listed in `limitations.md`.
+
 ## Known gaps
-No MFA, no refresh-token rotation (single access token, stored in `localStorage` — XSS would expose it; httpOnly cookies are recommended for production), no field-level encryption, no automated audit retention job, and no dependency scanning beyond `npm audit` in CI.
+No MFA. Tokens are kept in `localStorage`, so XSS would expose them; httpOnly cookies plus CSRF protection are recommended for production. No field-level encryption, no automated audit-retention or deny-list purge job, and major-version upgrades (zod 4, Prisma 7, Next 16) are still pending.

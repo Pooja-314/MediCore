@@ -16,16 +16,23 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset --force",
-    "db:migrate:fallback": "tsx scripts/apply-migrations.ts"
+    "db:migrate:fallback": "tsx scripts/apply-migrations.ts",
+    "knowledge:ingest": "tsx scripts/ingest-knowledge.ts",
+    "eval": "vitest run tests/evals.test.ts",
+    "mcp": "tsx src/mcp/server.ts",
+    "mcp:start": "node dist/mcp/server.js",
+    "docs:api": "tsx scripts/export-api-docs.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/adapter-pg": "^6.19.3",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
@@ -36,7 +43,7 @@
     "pino-http": "^11.0.0",
     "swagger-ui-express": "^5.0.1",
     "zod": "^3.25.76",
-    "dotenv": "^18.0.10"
+    "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -56,5 +63,8 @@
     "typescript": "5.9",
     "vitest": "^5.1.2"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "cross-spawn": "^7.1.2"
+  }
 }

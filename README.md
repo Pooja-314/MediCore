@@ -14,16 +14,19 @@ MediCore is a hospital operations platform built as an assessment MVP. Staff man
 | PostgreSQL schema with migrations, an exclusion constraint against double booking, CHECK constraints and an append-only audit trigger | `backend/prisma/` |
 | Analytics service (utilization, wait times, lab turnaround, population) and the LLM provider boundary | `ai-service/` (FastAPI) |
 | AI operations assistant with guardrails, sources and fallback; booking agent that needs human approval | backend `modules/ai`, `modules/agent` + ai-service `/ai/generate` |
+| Role-scoped RAG over approved SOPs/policies (pgvector, citations, no-evidence refusal) and a golden-set evaluation gate | backend `modules/knowledge`, `knowledge/`, `evals/` + ai-service `app/knowledge` |
+| MCP server exposing role-filtered, schema-validated tools as a real MediCore user | backend `src/mcp/server.ts` |
+| Revocable sessions (rotating refresh tokens), admin metrics, backup/restore drill, executed incident drills | backend `modules/auth/sessions.ts`, `scripts/ops/`, `docs/incidents/` |
 | Local FHIR R4-shaped facade (Patient, Appointment, Encounter, Observation) | backend `modules/fhir` |
 | Docker Compose stack and GitHub Actions CI | `docker-compose.yml`, `.github/workflows/ci.yml` |
 
 ## 2. Technology stack
 - **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, TanStack Query, React Hook Form, Zod, Lucide, Recharts. Tests use Vitest and Testing Library.
 - **Backend:** Node.js 22, Express 4, TypeScript, Prisma 6 (Rust-free `engineType = "client"` + `@prisma/adapter-pg`), JWT, bcrypt, Zod, pino, helmet, express-rate-limit, Swagger UI. Tests use Vitest and Supertest against a real PostgreSQL.
-- **Database:** PostgreSQL 16 (with `btree_gist`). **Cache:** Redis 7. It is optional and caches dashboard stats with graceful degradation.
+- **Database:** PostgreSQL 16 (with `btree_gist` and `pgvector`). **Cache:** Redis 7. It is optional and caches dashboard stats with graceful degradation.
 - **Python service:** Python 3.12+, FastAPI, Pydantic v2, pandas, psycopg 3, httpx. Tests use pytest.
 - **AI:** provider abstraction in the ai-service. It supports OpenAI, Groq, OpenRouter, Gemini (OpenAI-compatible endpoint), Ollama, any OpenAI-compatible gateway, native Anthropic, and a deterministic mock. Keys come from the environment only.
-- **DevOps:** Docker, Docker Compose, GitHub Actions.
+- **DevOps:** Docker, Docker Compose, GitHub Actions (CI, Playwright E2E, AI eval gate, Trivy, CodeQL, Dependabot).
 
 ## 3. Architecture
 ```
@@ -38,11 +41,13 @@ See `docs/architecture.md` for service ownership, request flow and trade-offs.
 ## 4. Project structure
 ```
 medicore/
-├── frontend/          Next.js app: src/app (17 pages), src/features, src/components, src/lib, src/hooks
+├── frontend/          Next.js app: src/app (18 pages), src/features, src/components, src/lib, src/hooks; e2e/ (Playwright)
 ├── backend/           Express API: src/modules/{auth,patients,doctors,departments,staff,appointments,encounters,
-│                      prescriptions,laboratory,billing,consent,audit,fhir,notifications,dashboard,analytics,ai,agent}
+│                      prescriptions,laboratory,billing,consent,audit,fhir,notifications,dashboard,analytics,ai,agent,knowledge}
+│                      src/mcp (MCP server), knowledge/ (approved docs), evals/ (golden set + reports),
 │                      prisma/ (schema, migrations, seed), scripts/, tests/
-├── ai-service/        FastAPI: app/{api,analytics,services,schemas}, tests/, sample_data/
+├── ai-service/        FastAPI: app/{api,analytics,knowledge,services,schemas}, scripts/ (batch ingest, LLM smoke), tests/
+├── scripts/ops/       backup.sh, restore-verify.sh (guarded, local scratch DB only)
 ├── docs/              architecture, database design (ER), API, security, AI workflow, limitations,
 │                      assessment matrix, incident runbook, deployment, Postman + OpenAPI
 ├── docker-compose.yml, .env.example, .github/workflows/ci.yml
@@ -58,15 +63,18 @@ medicore/
 - **Audit:** append-only (enforced by a database trigger). It records logins, failed logins, denials, sensitive reads, every write, AI queries and refusals, and agent approvals. Each entry carries a request ID.
 - **Analytics:** a FastAPI service reached through an authenticated backend proxy, shown in Recharts dashboards.
 - **AI assistant:** operational Q&A grounded in records the user's role may see, with sources, feedback, cancellation, progressive rendering, guardrails and a deterministic fallback.
+- **Knowledge base & RAG:** approved Markdown SOPs/policies with role front matter are chunked, injection-screened and embedded (`vector(256)`, HNSW). Retrieval is role-scoped **in SQL** plus a post-filter, uses a hybrid semantic + lexical relevance gate and falls back to full-text search. Policy questions are answered only from retrieved passages with `[n]` citations that deep-link to the source, or with a fixed "could not find this in the approved documents" answer. Restricted documents are invisible (404) to other roles.
+- **Evaluation:** a 30-case golden set runs through the real pipeline and gates CI on task success, refusal accuracy, citation precision/recall, groundedness, latency and **zero restricted-document leaks** (`docs/ai-evaluation.md`).
+- **MCP:** a stdio MCP server lets an MCP client act as a specific MediCore user, with the same RBAC and audit; the booking tool only proposes (`docs/mcp.md`).
 - **Booking agent:** an explicit state machine that validates input, checks availability, proposes slots and waits for **human approval** before booking. It is idempotent and escalates when slots keep conflicting.
 - **FHIR:** searchset bundles and reads for consenting patients, a CapabilityStatement, and an export transaction bundle (a mock adapter unless `FHIR_SERVER_URL` is set).
 - **Notifications:** an email/SMS outbox. The provider is a **sandbox** that only logs. Delivery has bounded retries, a worker process and a "retry failed" recovery endpoint.
 
 ## 6. Database design
-There are 23 tables, including Role, User, Patient, Doctor, Staff, Department, Appointment, WaitlistEntry, Encounter, Diagnosis, Medication, Prescription, LabOrder, LabResult, Invoice, InvoiceItem, Payment, Consent, AuditLog, Notification, AgentWorkflow and AiInteraction. Keys are UUIDs, statuses are enums, and frequently queried fields are indexed. The ER diagram and the constraint list are in `docs/database-design.md`.
+There are 26 tables, including Role, User, Patient, Doctor, Staff, Department, Appointment, WaitlistEntry, Encounter, Diagnosis, Medication, Prescription, LabOrder, LabResult, Invoice, InvoiceItem, Payment, Consent, AuditLog, Notification, AgentWorkflow, AiInteraction, KnowledgeDocument, KnowledgeChunk (pgvector), RefreshToken and RevokedToken. Keys are UUIDs, statuses are enums, and frequently queried fields are indexed. The ER diagram and the constraint list are in `docs/database-design.md`.
 
 ## 7. Authentication & authorization
-- Passwords are hashed with bcrypt. Logins issue JWTs (`JWT_EXPIRES_IN`, default 8h), and the user is reloaded on every request, so deactivation takes effect immediately. When the API returns 401 the frontend sends the user to `/login?expired=1`.
+- Passwords are hashed with bcrypt. Logins issue a JWT access token (`JWT_EXPIRES_IN`, default 8h, with a `jti`) plus an opaque **refresh token** (`REFRESH_TOKEN_TTL_DAYS`, default 7; stored only as a SHA-256 hash). Refresh tokens rotate on every use and reuse of an old one revokes the whole family. `POST /auth/logout` revokes the access token immediately; admins can revoke all sessions of a user. The user is reloaded on every request, so deactivation takes effect immediately. Tokens issued before this change keep working until they expire. The frontend refreshes once on `TOKEN_EXPIRED`, otherwise sends the user to `/login?expired=1`.
 - A route-level permission matrix (`backend/src/config/permissions.ts`) works together with record-level checks (`modules/access.ts`):
   - Patients can only access themselves.
   - Doctors can only access patients they have an appointment or encounter with.
@@ -81,6 +89,9 @@ All variables are documented in `.env.example`; it contains placeholders only. C
 | `DATABASE_URL` | backend, ai-service | PostgreSQL connection string. For Neon add `?sslmode=require`; use the **direct** (non `-pooler`) endpoint for `prisma migrate deploy` |
 | `AI_DATABASE_URL` | ai-service (compose) | Optional read-only role for analytics; falls back to `DATABASE_URL` |
 | `TEST_DATABASE_URL` | backend tests | **Local** database whose name contains `test`. Neon and other remote hosts are refused |
+| `REFRESH_TOKEN_TTL_DAYS` | backend | Refresh-token lifetime (default 7) |
+| `EMBEDDING_PROVIDER`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY`, `EMBEDDING_MODEL` | ai-service only | `mock` (default, offline) or `openai`/`openai-compatible` (256-dim). Changing it requires `npm run knowledge:ingest -- --reindex` |
+| `LLM_DAILY_TOKEN_BUDGET`, `PROMPT_VERSION_OVERRIDE` | ai-service | Cost guard (0 = unlimited) and prompt rollback pin |
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | backend | In production the secret must be ≥32 characters and not a placeholder, or the server refuses to start |
 | `CORS_ORIGINS` | backend | Comma-separated exact origins and/or patterns such as `https://*.vercel.app`; `*` is rejected in production |
 | `TRUST_PROXY` | backend | Number of reverse-proxy hops (for correct client IPs in rate limiting) |
@@ -110,7 +121,8 @@ cp .env.example .env          # DATABASE_URL (your DB), JWT_SECRET, AI_SERVICE_T
 npm ci
 npx prisma generate
 npx prisma migrate deploy     # applies pending migrations to DATABASE_URL (non-destructive; be deliberate on Neon)
-npm run db:seed               # LOCAL databases only — refuses Neon
+npm run db:seed               # LOCAL databases only — refuses Neon (also ingests knowledge/)
+npm run knowledge:ingest      # non-destructive upsert of knowledge/*.md (safe for Neon after migrating)
 npm run dev                   # http://localhost:4000  (Swagger: /api/docs)
 npm run dev:worker            # optional notification worker
 
@@ -154,16 +166,18 @@ All services drop Linux capabilities, set `no-new-privileges`, have resource lim
 
 ## 17. Testing
 ```bash
-cd backend    && npm test        # 10 files / 94 tests (needs TEST_DATABASE_URL → local *_test DB)
-cd ai-service && pytest -q       # 44 tests (forced mock provider, fake HTTP transports)
-cd frontend   && npm test        # 16 tests
+cd backend    && npm test        # 17 files / 132 tests (needs TEST_DATABASE_URL → local *_test DB with pgvector)
+cd backend    && npm run eval    # golden-set evaluation (also part of npm test)
+cd ai-service && pytest -q       # 61 tests (forced mock provider, fake HTTP transports)
+cd frontend   && npm test        # 18 tests
+cd frontend   && npm run e2e:build && npm run e2e   # 13 Playwright journeys (local disposable DB; PW_CHROME_PATH optional)
 ```
-CI (`.github/workflows/ci.yml`) runs lint, type checks, all tests, migration application, production builds, a runtime dependency check and a Docker build plus health-check smoke test. See `docs/ci-cd.md`. The latest local run is recorded in `docs/test-evidence.md`.
+CI (`.github/workflows/ci.yml`) runs lint, type checks, all tests, migration application, production builds, a runtime dependency check, Playwright E2E, the AI evaluation through the real AI service, dependency audits, a Trivy image scan and a Docker build plus health-check smoke test; CodeQL runs separately. See `docs/ci-cd.md`. The latest local run is recorded in `docs/test-evidence.md`.
 
 ### Live LLM
 The assistant works without any key (deterministic mock, clearly labelled "Mock (no LLM configured)"). To use a real model, set `LLM_PROVIDER`, `LLM_API_KEY` and optionally `LLM_MODEL` for the ai-service. Then verify with `python -m scripts.llm_smoke` or **Settings → Run live LLM check** (admin). Full guide: `docs/llm-setup.md`.
 
-## 18. API documentation
+## 18. API documentation (regenerate with `cd backend && npm run docs:api`)
 - Swagger UI: `http://localhost:4000/api/docs`. Raw spec: `/api/openapi.json` (copy in `docs/openapi.json`).
 - Postman: `docs/postman/MediCore.postman_collection.json`. Running *Auth → login* stores the token.
 - Reference with examples and error codes: `docs/api-documentation.md`.
@@ -172,6 +186,8 @@ The assistant works without any key (deterministic mock, clearly labelled "Mock 
 See `docs/deployment.md` (production checklist) and `docs/ci-cd.md` (manual GHCR image release) for the HTTPS reverse proxy, secret management, backups and restore validation, monitoring and audit retention.
 
 ## 20. Demo credentials (synthetic)
+A scripted walkthrough with expected results and evidence links is in `docs/demo-checklist.md`; screenshots are in `docs/evidence/screenshots/`.
+
 All accounts use the password **`Password123!`**
 
 | Role | Email |
@@ -188,8 +204,8 @@ All accounts use the password **`Password123!`**
 See `docs/limitations.md` and the honest status of each assessment in `docs/assessment-matrix.md`. In short:
 - Notifications go to a sandbox. They are logged, not delivered.
 - FHIR is a local facade. External exchange only happens when `FHIR_SERVER_URL` is configured, and it has not been tested against a live server.
-- Embeddings/pgvector retrieval and an MCP server are **not** implemented.
+- RAG uses a deterministic lexical embedder by default; a real embedding provider is implemented but not verified (no key). The knowledge base holds 9 synthetic documents.
 - The agent is a deterministic state machine, not LangGraph.
 - Live LLM answers are implemented and tested against fake HTTP providers. **They have not been verified against a real provider, because that needs your API key.**
-- The Docker images have not been built in my workspace (Docker Hub is blocked there). The CI `docker` job builds them and runs a health-check smoke test.
-- Deployment, protected branches and the incident simulation are documented procedures. They have not been carried out.
+- The Docker images have not been built in my workspace (Docker Hub is blocked there). The CI `docker` job failed on its first GitHub run; the fix is on this branch and has not been observed passing yet.
+- Incident simulations and a backup/restore drill were **executed** locally (`docs/incidents/drill-report.md`, `docs/backup-restore.md`); branch protection, staging and scheduled backups are owner tasks.

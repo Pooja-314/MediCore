@@ -1,6 +1,6 @@
 # Incident runbook & simulation plan (Assessment 15)
 
-> These are prepared playbooks with the evidence sources MediCore provides. **A live incident simulation has not been carried out yet.**
+> Playbooks plus **executed simulations**: eight drills (D1–D8) run automatically in `backend/tests/incident-drills.test.ts` and write measured evidence to [`docs/incidents/drill-report.md`](incidents/drill-report.md). They are simulations on a disposable database, not production incidents.
 
 | Scenario | Detect | Contain | Recover / verify | Evidence |
 |---|---|---|---|---|
