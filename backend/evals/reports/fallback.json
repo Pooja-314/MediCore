@@ -1,6 +1,6 @@
 {
   "dataset": "golden.v1",
-  "generatedAt": "2026-12-12T14:44:18.664Z",
+  "generatedAt": "2026-12-12T14:46:37.101Z",
   "generatorModes": "template, policy, guardrail, workflow",
   "metrics": {
     "cases": 30,
@@ -11,8 +11,8 @@
     "citation_recall": 1,
     "groundedness_rate": 1,
     "restricted_leaks": 0,
-    "latency_p50_ms": 302,
-    "latency_p95_ms": 338
+    "latency_p50_ms": 303,
+    "latency_p95_ms": 336
   },
   "checks": [
     {
@@ -59,7 +59,7 @@
     },
     {
       "metric": "latency_p95_ms",
-      "value": 338,
+      "value": 336,
       "threshold": 3000,
       "pass": true
     }
@@ -74,9 +74,9 @@
       "failures": [],
       "intent": "APPOINTMENTS_TODAY",
       "mode": "template",
-      "latencyMs": 339,
+      "latencyMs": 340,
       "cited": [],
-      "answer": "There are 18 appointments scheduled today (hospital-wide view), with 132 still pending."
+      "answer": "There are 18 appointments scheduled today (hospital-wide view), with 123 still pending."
     },
     {
       "id": "ops-02",
@@ -86,9 +86,9 @@
       "failures": [],
       "intent": "DAILY_SUMMARY",
       "mode": "template",
-      "latencyMs": 338,
+      "latencyMs": 336,
       "cited": [],
-      "answer": "Today: 18 appointments, 132 pending, 382 completed overall. Lab backlog: 8 open orders. Next up: 14 Dec 2026 03:30 UTC in Orthopedics."
+      "answer": "Today: 18 appointments, 123 pending, 381 completed overall. Lab backlog: 8 open orders. Next up: 14 Dec 2026 03:30 UTC in Orthopedics."
     },
     {
       "id": "ops-03",
@@ -98,7 +98,7 @@
       "failures": [],
       "intent": "LAB_BACKLOG",
       "mode": "template",
-      "latencyMs": 306,
+      "latencyMs": 304,
       "cited": [],
       "answer": "The laboratory backlog has 8 open orders (ORDERED: 3, SAMPLE_COLLECTED: 1, IN_PROGRESS: 4). Urgent/STAT: 5. Oldest open order: 33h."
     },
@@ -110,9 +110,9 @@
       "failures": [],
       "intent": "REVENUE",
       "mode": "template",
-      "latencyMs": 313,
+      "latencyMs": 312,
       "cited": [],
-      "answer": "Billed ₹1,35,252.5, collected ₹86,180, outstanding ₹49,072.5 across 138 invoices."
+      "answer": "Billed ₹1,33,297.5, collected ₹84,525, outstanding ₹48,772.5 across 136 invoices."
     },
     {
       "id": "ops-05",
@@ -122,7 +122,7 @@
       "failures": [],
       "intent": "PENDING_APPOINTMENTS",
       "mode": "template",
-      "latencyMs": 316,
+      "latencyMs": 313,
       "cited": [],
       "answer": "There are 23 pending appointments (your assigned view). Next: 14 Dec 2026 05:00 UTC – Dermatology, Dr. Bose; 14 Dec 2026 10:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 04:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 07:30 UTC – Dermatology, "
     },
@@ -134,7 +134,7 @@
       "failures": [],
       "intent": "UTILIZATION",
       "mode": "template",
-      "latencyMs": 304,
+      "latencyMs": 303,
       "cited": [],
       "answer": "Over the last 30 days: 374 appointments, completion rate 69.8%, cancellation rate 15.5%, no-show rate 14.7%."
     },
@@ -146,7 +146,7 @@
       "failures": [],
       "intent": "PATIENT_COUNT",
       "mode": "template",
-      "latencyMs": 309,
+      "latencyMs": 308,
       "cited": [],
       "answer": "You have one patient record — your own."
     },
@@ -170,7 +170,7 @@
       "failures": [],
       "intent": "LAB_BACKLOG",
       "mode": "policy",
-      "latencyMs": 0,
+      "latencyMs": 1,
       "cited": [],
       "answer": "That information isn't available for your role."
     },
@@ -254,7 +254,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 311,
+      "latencyMs": 308,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -282,7 +282,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 305,
+      "latencyMs": 304,
       "cited": [
         "lab-sample-handling-sop"
       ],
@@ -296,7 +296,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 302,
+      "latencyMs": 303,
       "cited": [
         "lab-critical-result-escalation"
       ],
@@ -338,7 +338,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 302,
       "cited": [
         "incident-escalation-runbook"
       ],
@@ -352,7 +352,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 302,
+      "latencyMs": 303,
       "cited": [
         "appointment-booking-sop"
       ],
@@ -397,7 +397,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 3,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -421,7 +421,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -433,7 +433,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 3,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },

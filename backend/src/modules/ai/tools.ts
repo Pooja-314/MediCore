@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
 import type { RoleName } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { env } from "../../config/env";
@@ -148,10 +149,12 @@ export async function runTool(user: AuthUser, name: string, args: unknown = {}):
   return tool.run(user, parsed);
 }
 
-export function describeTools() {
-  return TOOLS.map((t) => ({ name: t.name, description: t.description, mode: t.mode, roles: t.roles, inputSchema: zodShape(t.input) }));
+/** JSON Schema (draft-07) generated from the same zod schema that validates the call — they cannot drift apart. */
+export function toolInputSchema(s: z.ZodTypeAny): Record<string, unknown> {
+  const { $schema: _s, ...schema } = zodToJsonSchema(s, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;
+  return { type: "object", properties: {}, ...schema };
 }
-function zodShape(s: z.ZodTypeAny): Record<string, unknown> {
-  const shape = (s as any)._def?.shape?.() ?? {};
-  return { type: "object", additionalProperties: false, properties: Object.fromEntries(Object.keys(shape).map((k) => [k, { type: "integer" }])) };
+
+export function describeTools(role?: RoleName) {
+  return TOOLS.filter((t) => !role || t.roles.includes(role)).map((t) => ({ name: t.name, description: t.description, mode: t.mode, roles: t.roles, inputSchema: toolInputSchema(t.input) }));
 }

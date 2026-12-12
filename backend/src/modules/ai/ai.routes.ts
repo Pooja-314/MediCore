@@ -7,7 +7,7 @@ import { authenticate, authorize, requireUser } from "../../middleware/auth";
 import { ApiError, asyncHandler, idParam, ok, parse } from "../../utils/http";
 import { audit } from "../audit/audit.service";
 import { answer, PROMPT_VERSION } from "./ai.service";
-import { describeTools } from "./tools";
+import { describeTools, runTool, toolByName } from "./tools";
 import { env } from "../../config/env";
 
 export const aiRouter = Router();
@@ -57,7 +57,33 @@ aiRouter.get(
   }),
 );
 
-aiRouter.get("/tools", authorize("ai:use"), asyncHandler(async (_req, res) => ok(res, describeTools())));
+aiRouter.get("/tools", authorize("ai:use"), asyncHandler(async (req, res) => ok(res, describeTools(req.query.all === "true" ? undefined : requireUser(req).role))));
+
+/**
+ * Direct, schema-validated invocation of an allow-listed read-only tool (used by the MCP adapter).
+ * Same role scoping as the assistant; every call is audited with its origin.
+ */
+aiRouter.post(
+  "/tools/:name/invoke",
+  authorize("ai:use"),
+  aiLimiter,
+  asyncHandler(async (req, res) => {
+    const user = requireUser(req);
+    const name = String(req.params.name);
+    const tool = toolByName(name);
+    if (!tool) throw ApiError.notFound("Tool");
+    const origin = req.header("x-client") === "mcp" ? "mcp" : "api";
+    if (!tool.roles.includes(user.role)) {
+      await audit(req, { action: "AI_TOOL_DENIED", entityType: "AiTool", entityId: name, outcome: "DENIED", metadata: { origin } });
+      throw ApiError.forbidden("This tool is not available for your role");
+    }
+    const parsed = tool.input.safeParse(req.body?.arguments ?? {});
+    if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid tool arguments", parsed.error.flatten());
+    const r = await runTool(user, name, parsed.data);
+    await audit(req, { action: "AI_TOOL_INVOKED", entityType: "AiTool", entityId: name, metadata: { origin, args: parsed.data } });
+    ok(res, r);
+  }),
+);
 
 aiRouter.post(
   "/chat",
