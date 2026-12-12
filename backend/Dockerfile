@@ -4,6 +4,9 @@ FROM node:22-bookworm-slim AS base
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+# The npm 10.x bundled with the node:22 image vendors cross-spawn 7.0.6 (CVE-2026-137199, CRITICAL).
+# npm 11.21.3 no longer vendors it; pinned for reproducible builds (used by deps/build/migrate stages).
+RUN npm install -g npm@11.21.3 && npm cache clean --force
 
 FROM base AS deps
 COPY package.json package-lock.json ./
@@ -23,7 +26,10 @@ CMD ["sh", "-c", "npx prisma migrate deploy && if [ \"$SEED_ON_START\" = \"true\
 FROM base AS runtime
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# The API/worker only need `node`: remove package-manager CLIs from the final image (smaller attack surface).
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /root/.npm
 COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build /app/dist ./dist
 USER 1000:1000

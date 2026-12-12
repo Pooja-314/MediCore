@@ -163,7 +163,8 @@ jobs:
 
   e2e:
     name: End-to-end (Playwright, real API + seeded disposable PostgreSQL)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.57 does not support for Chromium.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: [backend, frontend]
     services:
@@ -178,16 +179,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: PostgreSQL is ready and pgvector is available
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client; }
+          for i in $(seq 1 30); do pg_isready -h localhost -p 5432 -U postgres && break; sleep 2; done
+          psql "$E2E_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector" -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
       - name: Install backend
         working-directory: backend
         run: npm ci && npx prisma generate
-      - name: Install frontend, browser and build for the E2E API port
+      - name: Install frontend
         working-directory: frontend
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npm run e2e:build
+        run: npm ci
+      - name: Install Playwright Chromium and its system dependencies
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Build frontend for the E2E API port
+        working-directory: frontend
+        run: npm run e2e:build
       - name: Playwright
         working-directory: frontend
         run: npx playwright test
