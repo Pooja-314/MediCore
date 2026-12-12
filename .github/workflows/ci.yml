@@ -59,7 +59,7 @@ jobs:
         run: |
           npm audit --omit=dev --json > npm-audit-backend.json || true
           npm audit --omit=dev --audit-level=critical
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: npm-audit-backend, path: backend/npm-audit-backend.json, if-no-files-found: ignore }
 
@@ -83,7 +83,7 @@ jobs:
         run: pytest -q --junitxml=pytest-report.xml
       - name: Dependency audit (pip-audit; blocks on any known vulnerability)
         run: pip install pip-audit==2.10.1 && pip-audit -r requirements.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: ai-service-test-report, path: ai-service/pytest-report.xml, if-no-files-found: ignore }
 
@@ -152,7 +152,7 @@ jobs:
       - name: Evaluation report
         if: always()
         run: cat backend/evals/reports/ai-service.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ai-eval-report
@@ -205,7 +205,7 @@ jobs:
       - name: Playwright
         working-directory: frontend
         run: npx playwright test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: playwright-report, path: frontend/playwright-report/, if-no-files-found: ignore }
 
