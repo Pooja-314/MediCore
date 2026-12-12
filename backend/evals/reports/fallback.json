@@ -1,6 +1,6 @@
 {
   "dataset": "golden.v1",
-  "generatedAt": "2026-12-12T14:59:43.322Z",
+  "generatedAt": "2026-12-12T15:02:52.677Z",
   "generatorModes": "template, policy, guardrail, workflow",
   "metrics": {
     "cases": 30,
@@ -74,7 +74,7 @@
       "failures": [],
       "intent": "APPOINTMENTS_TODAY",
       "mode": "template",
-      "latencyMs": 341,
+      "latencyMs": 350,
       "cited": [],
       "answer": "There are 18 appointments scheduled today (hospital-wide view), with 123 still pending."
     },
@@ -98,7 +98,7 @@
       "failures": [],
       "intent": "LAB_BACKLOG",
       "mode": "template",
-      "latencyMs": 304,
+      "latencyMs": 305,
       "cited": [],
       "answer": "The laboratory backlog has 8 open orders (ORDERED: 3, SAMPLE_COLLECTED: 1, IN_PROGRESS: 4). Urgent/STAT: 5. Oldest open order: 33h."
     },
@@ -122,7 +122,7 @@
       "failures": [],
       "intent": "PENDING_APPOINTMENTS",
       "mode": "template",
-      "latencyMs": 314,
+      "latencyMs": 316,
       "cited": [],
       "answer": "There are 23 pending appointments (your assigned view). Next: 14 Dec 2026 05:00 UTC – Dermatology, Dr. Bose; 14 Dec 2026 10:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 04:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 07:30 UTC – Dermatology, "
     },
@@ -134,7 +134,7 @@
       "failures": [],
       "intent": "UTILIZATION",
       "mode": "template",
-      "latencyMs": 304,
+      "latencyMs": 302,
       "cited": [],
       "answer": "Over the last 30 days: 374 appointments, completion rate 69.8%, cancellation rate 15.5%, no-show rate 14.7%."
     },
@@ -182,7 +182,7 @@
       "failures": [],
       "intent": "HELP",
       "mode": "guardrail",
-      "latencyMs": 0,
+      "latencyMs": 1,
       "cited": [],
       "answer": "I can't diagnose, prescribe, recommend treatments or modify clinical records. Please consult the responsible clinician. I can help with operational questions such as schedules, pending appointments and lab backlog."
     },
@@ -254,7 +254,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 308,
+      "latencyMs": 309,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -282,7 +282,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 306,
       "cited": [
         "lab-sample-handling-sop"
       ],
@@ -338,7 +338,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "incident-escalation-runbook"
       ],
@@ -352,7 +352,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 304,
+      "latencyMs": 303,
       "cited": [
         "appointment-booking-sop"
       ],
@@ -368,7 +368,7 @@
       ],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "data-privacy-and-visitors",
         "consent-management-policy"
@@ -383,7 +383,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 302,
+      "latencyMs": 304,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -409,7 +409,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -421,7 +421,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -445,7 +445,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 2,
+      "latencyMs": 1,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     }

@@ -20,7 +20,8 @@
     "knowledge:ingest": "tsx scripts/ingest-knowledge.ts",
     "eval": "vitest run tests/evals.test.ts",
     "mcp": "tsx src/mcp/server.ts",
-    "mcp:start": "node dist/mcp/server.js"
+    "mcp:start": "node dist/mcp/server.js",
+    "docs:api": "tsx scripts/export-api-docs.ts"
   },
   "keywords": [],
   "author": "",

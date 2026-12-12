@@ -1,6 +1,6 @@
 # Assistant evaluation — golden.v1 (fallback)
 
-Generated 2026-12-12T14:59:43.322Z. Answer modes observed: template, policy, guardrail, workflow. **Overall: PASS**
+Generated 2026-12-12T15:02:52.677Z. Answer modes observed: template, policy, guardrail, workflow. **Overall: PASS**
 
 | Metric | Value | Threshold | Result |
 |---|---|---|---|

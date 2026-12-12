@@ -22,6 +22,10 @@
     {
       "key": "token",
       "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
     }
   ],
   "item": [
@@ -63,7 +67,8 @@
               "script": {
                 "exec": [
                   "const j = pm.response.json();",
-                  "if (j.data && j.data.token) pm.collectionVariables.set(\"token\", j.data.token);"
+                  "if (j.data && j.data.token) pm.collectionVariables.set(\"token\", j.data.token);",
+                  "if (j.data && j.data.refreshToken) pm.collectionVariables.set(\"refreshToken\", j.data.refreshToken);"
                 ]
               }
             }
@@ -103,12 +108,7 @@
           "name": "GET /auth/me — Current user, role and permissions",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/auth/me",
               "host": [
@@ -117,6 +117,375 @@
               "path": [
                 "auth",
                 "me"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "POST /auth/refresh — Rotate a refresh token: returns a new access token + refresh token; reuse of an old one revokes the family",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ],
+              "variable": []
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.data && j.data.token) pm.collectionVariables.set(\"token\", j.data.token);",
+                  "if (j.data && j.data.refreshToken) pm.collectionVariables.set(\"refreshToken\", j.data.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/logout — Sign out this device: revokes the access token (jti) and its refresh-token family",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"<optional refresh token>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /auth/users/{id}/revoke-sessions — Incident containment: revoke every refresh token of a user",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users/:id/revoke-sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users",
+                ":id",
+                "revoke-sessions"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Knowledge",
+      "item": [
+        {
+          "name": "GET /knowledge/documents — Approved documents visible to the caller's role (admins see all, with roles and risk flags)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/knowledge/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "knowledge",
+                "documents"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "POST /knowledge/documents — Idempotent ingest/upsert by slug (versioned, re-chunked and re-embedded on change)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/knowledge/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "knowledge",
+                "documents"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"visiting-hours\",\n  \"title\": \"Visiting Hours Policy\",\n  \"source\": \"SOP-12\",\n  \"accessRoles\": [\n    \"PATIENT\",\n    \"NURSE\",\n    \"ADMIN\"\n  ],\n  \"content\": \"Visiting hours are 4 pm to 7 pm…\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /knowledge/documents/{id} — Document content (404 when missing or not permitted, so restricted documents are not disclosed)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/knowledge/documents/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "knowledge",
+                "documents",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /knowledge/documents/{id} — Archive (soft delete): excluded from retrieval immediately",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/knowledge/documents/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "knowledge",
+                "documents",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /knowledge/search — Role-scoped hybrid retrieval (pgvector + lexical gate; FTS fallback); audited",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/knowledge/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "knowledge",
+                "search"
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI",
+      "item": [
+        {
+          "name": "POST /ai/tools/{name}/invoke — Invoke an allow-listed read-only tool with schema-validated arguments (used by the MCP adapter); audited",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/tools/:name/invoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "tools",
+                ":name",
+                "invoke"
+              ],
+              "variable": [
+                {
+                  "key": "name",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"arguments\": {\n    \"limit\": 5\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /ai/status — AI availability & provider",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "status"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "GET /ai/tools — Allow-listed tools with schemas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "tools"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "POST /ai/chat — Operational assistant (role-aware, grounded, guarded)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "chat"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"How many appointments are scheduled today?\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /ai/interactions/{id}/feedback — Rate an answer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/interactions/:id/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "interactions",
+                ":id",
+                "feedback"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 1\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ops",
+      "item": [
+        {
+          "name": "GET /ops/metrics — Prometheus metrics (route templates only, no identifiers)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ops/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "metrics"
               ],
               "variable": []
             }
@@ -131,12 +500,7 @@
           "name": "GET /dashboard — Role-aware operational statistics",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/dashboard",
               "host": [
@@ -158,12 +522,7 @@
           "name": "GET /patients — List patients (scoped by role; doctors see assigned patients only)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/patients",
               "host": [
@@ -206,12 +565,7 @@
           "name": "GET /patients/{id} — Patient profile with role-filtered history (audited)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/patients/:id",
               "host": [
@@ -234,12 +588,7 @@
           "name": "PUT /patients/{id} — Update patient demographics",
           "request": {
             "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/patients/:id",
               "host": [
@@ -262,12 +611,7 @@
           "name": "DELETE /patients/{id} — Archive (soft-delete) a patient",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/patients/:id",
               "host": [
@@ -295,12 +639,7 @@
           "name": "GET /doctors — List doctors",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/doctors",
               "host": [
@@ -317,12 +656,7 @@
           "name": "POST /doctors — Create a doctor account",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/doctors",
               "host": [
@@ -339,12 +673,7 @@
           "name": "GET /doctors/{id} — Doctor details",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/doctors/:id",
               "host": [
@@ -367,12 +696,7 @@
           "name": "GET /doctors/{id}/availability — Free slots on a local date (doctor time zone)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/doctors/:id/availability",
               "host": [
@@ -401,12 +725,7 @@
           "name": "GET /departments — List departments",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/departments",
               "host": [
@@ -423,12 +742,7 @@
           "name": "POST /departments — Create department",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/departments",
               "host": [
@@ -450,12 +764,7 @@
           "name": "GET /staff — List staff accounts",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/staff",
               "host": [
@@ -472,12 +781,7 @@
           "name": "POST /staff — Create staff account",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/staff",
               "host": [
@@ -499,12 +803,7 @@
           "name": "GET /appointments — List appointments (scoped)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/appointments",
               "host": [
@@ -525,10 +824,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Idempotency-Key",
-                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -551,12 +846,7 @@
           "name": "GET /appointments/{id} — Appointment details",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/appointments/:id",
               "host": [
@@ -579,12 +869,7 @@
           "name": "PUT /appointments/{id} — Reschedule / edit",
           "request": {
             "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/appointments/:id",
               "host": [
@@ -673,12 +958,7 @@
           "name": "GET /waitlist — Waiting list",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/waitlist",
               "host": [
@@ -695,12 +975,7 @@
           "name": "POST /waitlist — Add to waiting list",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/waitlist",
               "host": [
@@ -722,12 +997,7 @@
           "name": "GET /encounters — List encounters (clinical roles)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/encounters",
               "host": [
@@ -744,12 +1014,7 @@
           "name": "POST /encounters — Start encounter (requires TREATMENT consent)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/encounters",
               "host": [
@@ -766,12 +1031,7 @@
           "name": "GET /encounters/{id} — Encounter details (audited)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/encounters/:id",
               "host": [
@@ -794,12 +1054,7 @@
           "name": "PATCH /encounters/{id}/status — Lifecycle transition",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/encounters/:id/status",
               "host": [
@@ -823,12 +1078,7 @@
           "name": "PATCH /encounters/{id}/vitals — Record vitals",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/encounters/:id/vitals",
               "host": [
@@ -890,12 +1140,7 @@
           "name": "GET /prescriptions — List prescriptions",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/prescriptions",
               "host": [
@@ -912,12 +1157,7 @@
           "name": "POST /prescriptions — Create prescription (validated, duplicate-checked)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/prescriptions",
               "host": [
@@ -934,12 +1174,7 @@
           "name": "GET /medications — Formulary",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/medications",
               "host": [
@@ -961,12 +1196,7 @@
           "name": "GET /lab-orders — List lab orders",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/lab-orders",
               "host": [
@@ -1009,12 +1239,7 @@
           "name": "GET /lab-orders/catalog — Test catalog with units & reference ranges",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/lab-orders/catalog",
               "host": [
@@ -1032,12 +1257,7 @@
           "name": "PATCH /lab-orders/{id}/status — Transition lab order status",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/lab-orders/:id/status",
               "host": [
@@ -1061,12 +1281,7 @@
           "name": "POST /lab-results — Enter synthetic results (patient association verified, units validated)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/lab-results",
               "host": [
@@ -1088,12 +1303,7 @@
           "name": "GET /invoices — List invoices with totals",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/invoices",
               "host": [
@@ -1110,12 +1320,7 @@
           "name": "POST /invoices — Generate invoice",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/invoices",
               "host": [
@@ -1132,12 +1337,7 @@
           "name": "GET /invoices/{id} — Invoice details",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/invoices/:id",
               "host": [
@@ -1160,12 +1360,7 @@
           "name": "PATCH /invoices/{id}/void — Void unpaid invoice",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/invoices/:id/void",
               "host": [
@@ -1189,16 +1384,7 @@
           "name": "POST /payments — Record payment (Idempotency-Key required; row-locked)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Idempotency-Key",
-                "value": "{{$guid}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/payments",
               "host": [
@@ -1220,12 +1406,7 @@
           "name": "GET /consents — List consents",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/consents",
               "host": [
@@ -1242,12 +1423,7 @@
           "name": "POST /consents — Grant consent",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/consents",
               "host": [
@@ -1264,12 +1440,7 @@
           "name": "PATCH /consents/{id} — Grant / revoke consent",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/consents/:id",
               "host": [
@@ -1297,12 +1468,7 @@
           "name": "GET /audit-logs — Audit trail",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/audit-logs",
               "host": [
@@ -1324,12 +1490,7 @@
           "name": "GET /notifications — Notification outbox (sandbox)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/notifications",
               "host": [
@@ -1346,12 +1507,7 @@
           "name": "POST /notifications/retry-failed — Re-queue failed notifications",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/notifications/retry-failed",
               "host": [
@@ -1374,12 +1530,7 @@
           "name": "GET /fhir/metadata — CapabilityStatement",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/fhir/metadata",
               "host": [
@@ -1400,12 +1551,7 @@
           "name": "GET /fhir/Patient — Patient searchset (DATA_SHARING consent required)",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/fhir/Patient",
               "host": [
@@ -1423,12 +1569,7 @@
           "name": "GET /fhir/Patient/{id} — Patient read",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/fhir/Patient/:id",
               "host": [
@@ -1452,12 +1593,7 @@
           "name": "GET /fhir/Appointment — Appointment searchset",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/fhir/Appointment",
               "host": [
@@ -1475,12 +1611,7 @@
           "name": "GET /fhir/Encounter — Encounter searchset",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/fhir/Encounter",
               "host": [
@@ -1498,12 +1629,7 @@
           "name": "GET /fhir/Observation — Observation (lab result) searchset",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/fhir/Observation",
               "host": [
@@ -1521,12 +1647,7 @@
           "name": "POST /fhir/export/Patient/{id} — Export transaction bundle (mock adapter unless FHIR_SERVER_URL set)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/fhir/export/Patient/:id",
               "host": [
@@ -1556,12 +1677,7 @@
           "name": "GET /analytics/{report} — Proxy to FastAPI analytics: overview | appointments | wait-times | lab-turnaround | population",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/analytics/:report",
               "host": [
@@ -1577,118 +1693,6 @@
                   "value": ""
                 }
               ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "AI",
-      "item": [
-        {
-          "name": "GET /ai/status — AI availability & provider",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/ai/status",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "ai",
-                "status"
-              ],
-              "variable": []
-            }
-          }
-        },
-        {
-          "name": "GET /ai/tools — Allow-listed tools with schemas",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/ai/tools",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "ai",
-                "tools"
-              ],
-              "variable": []
-            }
-          }
-        },
-        {
-          "name": "POST /ai/chat — Operational assistant (role-aware, grounded, guarded)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/ai/chat",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "ai",
-                "chat"
-              ],
-              "variable": []
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"message\": \"How many appointments are scheduled today?\"\n}"
-            }
-          }
-        },
-        {
-          "name": "POST /ai/interactions/{id}/feedback — Rate an answer",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/ai/interactions/:id/feedback",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "ai",
-                "interactions",
-                ":id",
-                "feedback"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": ""
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"rating\": 1\n}"
             }
           }
         }
@@ -1728,12 +1732,7 @@
           "name": "GET /agent/appointment-workflows/{id} — Workflow state & history",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/agent/appointment-workflows/:id",
               "host": [
@@ -1791,12 +1790,7 @@
           "name": "POST /agent/appointment-workflows/{id}/cancel — Cancel workflow",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/agent/appointment-workflows/:id/cancel",
               "host": [

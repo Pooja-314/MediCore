@@ -56,6 +56,20 @@ The assistant cannot diagnose, prescribe, recommend treatment, modify records, r
 
 `ai-service/tests/test_ai.py` and `test_llm_provider.py` cover grounding, context filtering, input validation, retries and fallback. No test calls a live model.
 
+## 1b. Knowledge answers (RAG)
+- **Trigger:** intent `KNOWLEDGE` (policy, procedure, refund, escalation, consent types…). These questions are never answered from model memory.
+- **Retrieval:** role-scoped hybrid search over `KnowledgeChunk` (see `architecture.md`). It returns up to 4 passages with document, section and score.
+- **Generation:** prompt `kb-answer/v1.0` gets the numbered passages as data and must cite them as `[n]`. The ai-service drops citations to unknown passages and reports `citations` and `grounded`. The mock provider (and the backend when the AI service is down) answers **extractively**: it picks the sentences that best match the question, from the best-matching document(s), each with its citation.
+- **No evidence:** the fixed sentence *"I could not find this in the approved MediCore documents."* is returned, labelled "No approved source", with no model call. Questions about restricted documents get the same answer, so the documents' existence is not leaked.
+- **Response fields:** `citations[] {ref,title,slug,chunkIndex,score}`, `grounded`, `sources[]` (link `/knowledge?doc=<slug>`), `promptVersion: kb-answer/v1.0`.
+- **Operations:**
+  - `npm run knowledge:ingest` upserts the documents.
+  - `-- --reindex` re-embeds after an embedding change.
+  - `DELETE /knowledge/documents/:id` archives a document.
+  - `LLM_DAILY_TOKEN_BUDGET` is the cost guard.
+  - `PROMPT_VERSION_OVERRIDE` pins a prompt version for rollback.
+- **Evaluation:** `docs/ai-evaluation.md` (golden set, thresholds, CI gate).
+
 ## 2. Booking agent (bounded, human-in-the-loop)
 The agent is a deterministic state machine persisted in `AgentWorkflow`. It is a **LangGraph-equivalent rather than LangGraph**, chosen for testability and zero extra runtime.
 
@@ -82,7 +96,7 @@ AWAITING_CONFIRMATION ─(human: approve:true + a PROPOSED slot)─► BOOKING �
 - **Audit:** `AGENT_WORKFLOW_STARTED`, `AGENT_ACTION_APPROVED` (with the proposed slot and the approver), `AGENT_WORKFLOW_COMPLETED`, `AGENT_WORKFLOW_FAILED` and `AGENT_WORKFLOW_CANCELLED`.
 - **Compensating action:** a booked appointment can be cancelled through the normal cancel endpoint, which frees the slot and offers it to the waiting list.
 
-## 3. Tool registry (`GET /api/v1/ai/tools`)
+## 3. Tool registry (`GET /api/v1/ai/tools`, `POST /api/v1/ai/tools/:name/invoke`, MCP: `docs/mcp.md`)
 | Tool | Mode | Roles |
 |---|---|---|
 | `get_operational_stats` | read | all |

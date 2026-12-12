@@ -31,6 +31,18 @@ The ai-service does not duplicate authoritative data. Analytics read the backend
 
 If the ai-service is down or `AI_ENABLED=false`, the backend renders a deterministic answer from the same authorized data (`degraded: true`). See `ai-workflow.md`.
 
+**RAG flow (policy/procedure questions):**
+```
+question → guardrails → intent KNOWLEDGE → embed query (ai-service /knowledge/embed; local twin if down)
+  → pgvector search filtered in SQL by tenant + ACTIVE + role ∈ accessRoles + not injection-flagged + embedding version
+  → post-filter (defence in depth) → hybrid gate (cosine ≥ 0.2 and topical-term overlap) → top-k passages
+  → none: fixed "not found" answer (no model call)
+  → else: ai-service /ai/generate (kb-answer/v1.0) → citation validation → answer + [n] citations → audit
+```
+**Ingestion:** `knowledge/*.md` → `npm run knowledge:ingest` (upsert by slug, versioned, idempotent) → ai-service `/knowledge/prepare` (normalise, screen, chunk, embed) → `KnowledgeChunk` rows (vector(256) + HNSW). The offline batch equivalent is `ai-service/scripts/batch_ingest.py` (checkpoint/resume, JSONL, manifest).
+
+**MCP:** MCP client ⇄ stdio ⇄ `backend/src/mcp/server.ts` ⇄ REST API with the user's JWT, so it gets the same RBAC, scoping and audit as the web app.
+
 ## Concurrency & consistency decisions
 | Concern | Decision |
 |---|---|
