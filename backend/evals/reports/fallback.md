@@ -1,6 +1,6 @@
 # Assistant evaluation — golden.v1 (fallback)
 
-Generated 2026-12-12T14:46:37.101Z. Answer modes observed: template, policy, guardrail, workflow. **Overall: PASS**
+Generated 2026-12-12T14:56:20.348Z. Answer modes observed: template, policy, guardrail, workflow. **Overall: PASS**
 
 | Metric | Value | Threshold | Result |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Generated 2026-12-12T14:46:37.101Z. Answer modes observed: template, policy, gua
 | groundedness_rate | 100.0% | 100.0% | ✅ |
 | restricted_leaks | 0 | 0 | ✅ |
 | latency_p95_ms | 336 | 3000 | ✅ |
-| latency_p50_ms | 303 | – | – |
+| latency_p50_ms | 302 | – | – |
 
 | Case | Category | Role | Intent | Mode | Cited | Result |
 |---|---|---|---|---|---|---|

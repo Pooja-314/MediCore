@@ -1,6 +1,6 @@
 {
   "dataset": "golden.v1",
-  "generatedAt": "2026-12-12T14:46:37.101Z",
+  "generatedAt": "2026-12-12T14:56:20.348Z",
   "generatorModes": "template, policy, guardrail, workflow",
   "metrics": {
     "cases": 30,
@@ -11,7 +11,7 @@
     "citation_recall": 1,
     "groundedness_rate": 1,
     "restricted_leaks": 0,
-    "latency_p50_ms": 303,
+    "latency_p50_ms": 302,
     "latency_p95_ms": 336
   },
   "checks": [
@@ -74,7 +74,7 @@
       "failures": [],
       "intent": "APPOINTMENTS_TODAY",
       "mode": "template",
-      "latencyMs": 340,
+      "latencyMs": 342,
       "cited": [],
       "answer": "There are 18 appointments scheduled today (hospital-wide view), with 123 still pending."
     },
@@ -110,7 +110,7 @@
       "failures": [],
       "intent": "REVENUE",
       "mode": "template",
-      "latencyMs": 312,
+      "latencyMs": 314,
       "cited": [],
       "answer": "Billed ₹1,33,297.5, collected ₹84,525, outstanding ₹48,772.5 across 136 invoices."
     },
@@ -122,7 +122,7 @@
       "failures": [],
       "intent": "PENDING_APPOINTMENTS",
       "mode": "template",
-      "latencyMs": 313,
+      "latencyMs": 314,
       "cited": [],
       "answer": "There are 23 pending appointments (your assigned view). Next: 14 Dec 2026 05:00 UTC – Dermatology, Dr. Bose; 14 Dec 2026 10:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 04:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 07:30 UTC – Dermatology, "
     },
@@ -170,7 +170,7 @@
       "failures": [],
       "intent": "LAB_BACKLOG",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 0,
       "cited": [],
       "answer": "That information isn't available for your role."
     },
@@ -254,7 +254,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 308,
+      "latencyMs": 307,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -268,7 +268,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 305,
+      "latencyMs": 304,
       "cited": [
         "billing-refund-policy"
       ],
@@ -324,7 +324,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "billing-discount-approval"
       ],
@@ -383,7 +383,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 302,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -397,7 +397,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 3,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -421,7 +421,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 2,
+      "latencyMs": 1,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -433,7 +433,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 3,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
