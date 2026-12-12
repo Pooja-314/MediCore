@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # MediCore backend (Express + Prisma). Targets: build, migrate (one-shot), runtime (API / worker).
-FROM node:22-bookworm-slim AS base
+FROM node:25-bookworm-slim AS base
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
