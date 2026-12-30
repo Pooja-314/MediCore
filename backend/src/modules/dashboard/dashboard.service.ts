@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import type { AuthUser } from "../../middleware/auth";
-import { addDays, startOfDayUtc } from "../../utils/time";
+import { cached } from "../../lib/redis";
+import { type AuthUser } from "../../middleware/auth";
 import { money } from "../../utils/http";
+import { addDays, startOfDayUtc } from "../../utils/time";
 
 export function apptScope(user: AuthUser): Prisma.AppointmentWhereInput {
   if (user.role === "PATIENT") return { patientId: user.patientId ?? "none" };
@@ -33,12 +34,12 @@ export async function operationalStats(user: AuthUser) {
     seeAppts ? prisma.appointment.groupBy({ by: ["status"], where: scope, _count: true }) : [],
   ]);
 
-  let revenue: { month: string; billed: number; collected: number }[] = [];
+  let revenue: { month: string; billed: number; collected: number; }[] = [];
   let outstanding = 0;
   if (seeFinance) {
     const since = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5, 1));
     const invoices = await prisma.invoice.findMany({ where: { issuedAt: { gte: since }, status: { not: "VOID" } }, select: { issuedAt: true, total: true, amountPaid: true } });
-    const months = new Map<string, { billed: number; collected: number }>();
+    const months = new Map<string, { billed: number; collected: number; }>();
     for (let i = 0; i < 6; i++) {
       const d = new Date(Date.UTC(since.getUTCFullYear(), since.getUTCMonth() + i, 1));
       months.set(d.toISOString().slice(0, 7), { billed: 0, collected: 0 });
@@ -70,4 +71,27 @@ export async function operationalStats(user: AuthUser) {
     outstandingBalance: outstanding,
     generatedAt: new Date().toISOString(),
   };
+}
+
+export async function dashboardFor(user: AuthUser) {
+  const key = `dash:${user.role}:${user.patientId ?? user.doctorId ?? "all"}`;
+  const stats = await cached(key, 30, () => operationalStats(user));
+  const showAppts = !["LAB_TECHNICIAN", "BILLING_OFFICER"].includes(user.role);
+  const [upcoming, recent] = await Promise.all([
+    showAppts
+      ? prisma.appointment.findMany({
+        where: { AND: [apptScope(user), { startTime: { gte: new Date() } }, { status: { in: ["SCHEDULED", "CONFIRMED", "CHECKED_IN"] } }] },
+        orderBy: { startTime: "asc" },
+        take: 6,
+        include: { patient: { select: { id: true, firstName: true, lastName: true, mrn: true } }, doctor: { select: { firstName: true, lastName: true } }, department: { select: { name: true } } },
+      })
+      : [],
+    prisma.auditLog.findMany({
+      where: user.role === "ADMIN" ? { outcome: "SUCCESS", action: { notIn: ["LOGIN", "PATIENT_VIEWED", "ENCOUNTER_VIEWED"] } } : { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: { id: true, action: true, entityType: true, createdAt: true, role: true },
+    }),
+  ]);
+  return { ...stats, upcomingAppointments: upcoming, recentActivity: recent };
 }

@@ -1,10 +1,13 @@
 import { Prisma, type RoleName } from "@prisma/client";
+import { type Request } from "express";
 import { env } from "../../config/env";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import type { AuthUser } from "../../middleware/auth";
+import { type AuthUser } from "../../middleware/auth";
+import { ApiError, idParam } from "../../utils/http";
+import { audit } from "../audit/audit.service";
+import { type KnowledgeInput } from "./documents";
 import { chunkText, MOCK_EMBEDDING_VERSION, mockEmbed, normalizeText, riskFlags, sha256, tokenize } from "./embedding";
-import type { KnowledgeInput } from "./documents";
 
 export const TENANT = "medicore";
 export const MIN_SCORE = 0.2; // cosine similarity floor below which a passage is not treated as evidence
@@ -52,10 +55,10 @@ async function aiFetch<T>(pathName: string, body: unknown, timeoutMs = 8000): Pr
 }
 
 /** Embeds a query with the AI service's configured embedder; falls back to the local deterministic twin. */
-export async function embedQuery(text: string): Promise<{ vector: number[]; version: string; via: "ai-service" | "local" }> {
+export async function embedQuery(text: string): Promise<{ vector: number[]; version: string; via: "ai-service" | "local"; }> {
   if (env.AI_ENABLED) {
     try {
-      const r = await aiFetch<{ vectors: number[][]; embedding_version: string }>("/knowledge/embed", { texts: [text] }, 5000);
+      const r = await aiFetch<{ vectors: number[][]; embedding_version: string; }>("/knowledge/embed", { texts: [text] }, 5000);
       if (r.vectors?.[0]?.length) return { vector: r.vectors[0], version: r.embedding_version, via: "ai-service" };
     } catch (e: any) {
       logger.debug({ err: e?.message }, "query embedding via AI service failed — local mock embedder used");
@@ -74,10 +77,10 @@ interface PreparedChunk {
   embedding: number[];
 }
 
-async function prepareChunks(doc: KnowledgeInput): Promise<{ chunks: PreparedChunk[]; version: string; model: string }> {
+async function prepareChunks(doc: KnowledgeInput): Promise<{ chunks: PreparedChunk[]; version: string; model: string; }> {
   if (env.AI_ENABLED) {
     try {
-      const r = await aiFetch<{ embedding_version: string; embedding_model: string; documents: { chunks: PreparedChunk[] }[] }>(
+      const r = await aiFetch<{ embedding_version: string; embedding_model: string; documents: { chunks: PreparedChunk[]; }[]; }>(
         "/knowledge/prepare",
         { documents: [{ id: doc.slug, title: doc.title, content: doc.content }] },
         30000,
@@ -106,7 +109,7 @@ export type IngestOutcome = "created" | "updated" | "unchanged" | "reindexed";
  * Idempotent upsert by (tenant, slug). Unchanged content with the current embedding version is skipped;
  * changed content bumps the version and replaces the chunks atomically. Never deletes other documents.
  */
-export async function ingestDocument(doc: KnowledgeInput, actorId?: string, opts: { reindex?: boolean } = {}): Promise<{ slug: string; outcome: IngestOutcome; chunks: number; version: number }> {
+export async function ingestDocument(doc: KnowledgeInput, actorId?: string, opts: { reindex?: boolean; } = {}): Promise<{ slug: string; outcome: IngestOutcome; chunks: number; version: number; }> {
   const content = normalizeText(doc.content);
   if (!content) throw new Error(`${doc.slug}: empty content`);
   const contentHash = sha256(`${doc.title}\n${content}`);
@@ -149,11 +152,11 @@ export async function archiveDocument(id: string) {
  * injection-flagged chunks excluded) and again in a post-filter (defence in depth). Falls back to Postgres
  * full-text search when no vectors of the current embedding version exist.
  */
-export async function searchKnowledge(user: Pick<AuthUser, "role">, query: string, k = 4): Promise<{ passages: Passage[]; embeddingVersion: string; via: string }> {
+export async function searchKnowledge(user: Pick<AuthUser, "role">, query: string, k = 4): Promise<{ passages: Passage[]; embeddingVersion: string; via: string; }> {
   const limit = Math.min(Math.max(k, 1), MAX_K);
   const role = user.role as RoleName;
   const q = await embedQuery(query);
-  type Row = { documentId: string; slug: string; title: string; chunkIndex: number; content: string; score: number; accessRoles: RoleName[]; riskFlags: string[] };
+  type Row = { documentId: string; slug: string; title: string; chunkIndex: number; content: string; score: number; accessRoles: RoleName[]; riskFlags: string[]; };
   let rows: Row[] = [];
   let retrieval: Passage["retrieval"] = "vector";
   try {
@@ -210,4 +213,19 @@ export async function listDocuments(user: Pick<AuthUser, "role">) {
     if (isMissingTable(e)) return [];
     throw e;
   }
+}
+
+export async function getDocumentFor(req: Request, user: AuthUser) {
+  const doc = await prisma.knowledgeDocument.findFirst({ where: { id: idParam(req), tenantId: TENANT } });
+  // Same 404 for "missing" and "not permitted" so restricted document existence is not disclosed.
+  if (!doc || (user.role !== "ADMIN" && (!doc.accessRoles.includes(user.role) || doc.status !== "ACTIVE" || doc.deletedAt))) throw ApiError.notFound("Document");
+  return doc;
+}
+
+export async function removeDocument(req: Request, id: string) {
+  const doc = await prisma.knowledgeDocument.findFirst({ where: { id, tenantId: TENANT } });
+  if (!doc) throw ApiError.notFound("Document");
+  await archiveDocument(id); // soft delete: excluded from retrieval immediately, retained for audit
+  await audit(req, { action: "KNOWLEDGE_ARCHIVE", entityType: "KnowledgeDocument", entityId: id, metadata: { slug: doc.slug } });
+  return { id, status: "ARCHIVED" };
 }

@@ -57,7 +57,7 @@ export interface AssistantReply {
 
 export type AnswerMode = "live" | "mock" | "fallback" | "template" | "guardrail" | "policy" | "workflow";
 
-export async function answer(user: AuthUser, message: string, history: ChatTurn[] = [], correlationId = randomUUID()): Promise<AssistantReply> {
+export async function answer(user: AuthUser, message: string, history: ChatTurn[] = [], correlationId: string = randomUUID()): Promise<AssistantReply> {
   const base = { promptVersion: PROMPT_VERSION, correlationId, data: {}, sources: [] as Source[] };
   const guard = checkMessage(message);
   if (!guard.allowed) return { ...base, answer: guard.message, intent: "HELP", provider: "guardrail", mode: "guardrail", live: false, degraded: false, status: "refused" };
@@ -193,13 +193,22 @@ export function referencedOnly<T extends { ref: number }>(answerText: string, it
   return items.filter((i) => refs.has(i.ref));
 }
 
+const DURATION = /\b\d+[\s-]*(?:business |working |calendar )?(?:minute|hour|day|week|month|year)s?\b/i;
+
+/** The kind of value the question asks for: "how long/soon/often" wants a duration, "how many/much" a number. */
+function expectedValue(question: string): RegExp | null {
+  if (/\bhow (?:long|soon|quickly|often|far in advance)\b/i.test(question)) return DURATION;
+  return /\bhow (?:many|much)\b/i.test(question) ? /\d/ : null;
+}
+
 /**
  * Deterministic grounded answer used when no generator is available: the passage sentences that best match the
- * question (lexical overlap), each followed by its citation. Mirrors the AI service's mock extractive answer.
+ * question (lexical overlap, doubled when the sentence holds the kind of value asked for), each followed by its citation. Mirrors the AI service's mock extractive answer.
  */
 export function extractiveFallback(passages: Passage[], question = ""): string {
   const scored: { s: string; ref: number; score: number; order: number }[] = [];
   let order = 0;
+  const wanted = expectedValue(question);
   // Only passages close to the best one: an answer stitched from a weakly related document misleads.
   const strong = passages.filter((p) => p.score >= passages[0].score * 0.8);
   for (const p of strong) {
@@ -207,7 +216,9 @@ export function extractiveFallback(passages: Passage[], question = ""): string {
     for (const raw of body.split(/(?<=[.!?])\s+|\n+/)) {
       const s = raw.replace(/\s+/g, " ").trim();
       if (s.length < 25 || s === p.title) continue; // chunks start with the document title line
-      scored.push({ s, ref: p.ref, score: lexicalOverlap(question, s), order: order++ });
+      const overlap = lexicalOverlap(question, s);
+      // On its own a matching number proves nothing, so it only strengthens a sentence that is already on topic.
+      scored.push({ s, ref: p.ref, score: overlap > 0 && wanted?.test(s) ? overlap * 2 : overlap, order: order++ });
     }
   }
   const top = Math.max(0, ...scored.map((x) => x.score));

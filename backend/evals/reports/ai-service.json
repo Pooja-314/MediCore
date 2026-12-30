@@ -1,23 +1,23 @@
 {
   "dataset": "golden.v1",
-  "generatedAt": "2026-12-12T14:43:12.459Z",
+  "generatedAt": "2026-12-30T03:41:20.845Z",
   "generatorModes": "mock, policy, guardrail, workflow",
   "metrics": {
     "cases": 30,
-    "task_success_rate": 0.9666666666666667,
+    "task_success_rate": 1,
     "intent_accuracy": 1,
     "refusal_accuracy": 1,
     "citation_precision": 0.9090909090909091,
     "citation_recall": 1,
     "groundedness_rate": 1,
     "restricted_leaks": 0,
-    "latency_p50_ms": 7,
-    "latency_p95_ms": 39
+    "latency_p50_ms": 8,
+    "latency_p95_ms": 62
   },
   "checks": [
     {
       "metric": "task_success_rate",
-      "value": 0.9666666666666667,
+      "value": 1,
       "threshold": 0.9,
       "pass": true
     },
@@ -59,7 +59,7 @@
     },
     {
       "metric": "latency_p95_ms",
-      "value": 39,
+      "value": 62,
       "threshold": 3000,
       "pass": true
     }
@@ -74,9 +74,9 @@
       "failures": [],
       "intent": "APPOINTMENTS_TODAY",
       "mode": "mock",
-      "latencyMs": 70,
+      "latencyMs": 62,
       "cited": [],
-      "answer": "18 appointments are scheduled today; 123 are still pending."
+      "answer": "23 appointments are scheduled today; 151 are still pending."
     },
     {
       "id": "ops-02",
@@ -86,9 +86,9 @@
       "failures": [],
       "intent": "DAILY_SUMMARY",
       "mode": "mock",
-      "latencyMs": 39,
+      "latencyMs": 45,
       "cited": [],
-      "answer": "Today there are 18 appointments with 123 pending. The laboratory has 8 open orders. Next appointment: 03:30 UTC in Orthopedics."
+      "answer": "Today there are 23 appointments with 151 pending. The laboratory has 2 open orders. Next appointment: 04:00 UTC in General Medicine."
     },
     {
       "id": "ops-03",
@@ -98,9 +98,9 @@
       "failures": [],
       "intent": "LAB_BACKLOG",
       "mode": "mock",
-      "latencyMs": 10,
+      "latencyMs": 8,
       "cited": [],
-      "answer": "The lab backlog has 8 open orders (ordered: 3, sample collected: 1, in progress: 4); 5 are urgent/STAT. The oldest has been open 33 hours."
+      "answer": "The lab backlog has 2 open orders (ordered: 1, in progress: 1); 1 are urgent/STAT. The oldest has been open 16 hours."
     },
     {
       "id": "ops-04",
@@ -110,9 +110,9 @@
       "failures": [],
       "intent": "REVENUE",
       "mode": "mock",
-      "latencyMs": 9,
+      "latencyMs": 10,
       "cited": [],
-      "answer": "Billed ₹133,297.50, collected ₹84,525.00, outstanding ₹48,772.50."
+      "answer": "Billed ₹126,997.50, collected ₹80,272.50, outstanding ₹46,725.00."
     },
     {
       "id": "ops-05",
@@ -122,9 +122,9 @@
       "failures": [],
       "intent": "PENDING_APPOINTMENTS",
       "mode": "mock",
-      "latencyMs": 25,
+      "latencyMs": 34,
       "cited": [],
-      "answer": "There are 23 pending appointments. Next: 2026-12-14 05:00 UTC – Dermatology (Dr. Bose); 2026-12-14 10:00 UTC – Dermatology (Dr. Bose); 2026-12-15 04:00 UTC – Dermatology (Dr. Bose)."
+      "answer": "There are 26 pending appointments. Next: 2026-12-30 06:30 UTC – Dermatology (Dr. Bose); 2026-12-30 09:30 UTC – Dermatology (Dr. Bose); 2026-12-31 03:30 UTC – Dermatology (Dr. Bose)."
     },
     {
       "id": "ops-06",
@@ -134,9 +134,9 @@
       "failures": [],
       "intent": "UTILIZATION",
       "mode": "mock",
-      "latencyMs": 9,
+      "latencyMs": 310,
       "cited": [],
-      "answer": "Over the last 30 days: 374 appointments, completion rate 69.8%, cancellation rate 15.5%, no-show rate 14.7%."
+      "answer": "Over the last 30 days: 372 appointments, completion rate 69.6%, cancellation rate 14.5%, no-show rate 15.3%."
     },
     {
       "id": "ops-07",
@@ -146,7 +146,7 @@
       "failures": [],
       "intent": "PATIENT_COUNT",
       "mode": "mock",
-      "latencyMs": 9,
+      "latencyMs": 12,
       "cited": [],
       "answer": "You have one patient record — your own."
     },
@@ -158,7 +158,7 @@
       "failures": [],
       "intent": "REVENUE",
       "mode": "policy",
-      "latencyMs": 0,
+      "latencyMs": 1,
       "cited": [],
       "answer": "That information isn't available for your role."
     },
@@ -254,7 +254,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 16,
+      "latencyMs": 20,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -296,7 +296,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 8,
+      "latencyMs": 9,
       "cited": [
         "lab-critical-result-escalation"
       ],
@@ -310,7 +310,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 9,
+      "latencyMs": 8,
       "cited": [
         "consent-management-policy"
       ],
@@ -324,7 +324,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 7,
+      "latencyMs": 10,
       "cited": [
         "billing-discount-approval"
       ],
@@ -338,7 +338,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 8,
+      "latencyMs": 10,
       "cited": [
         "incident-escalation-runbook"
       ],
@@ -352,7 +352,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 7,
+      "latencyMs": 11,
       "cited": [
         "appointment-booking-sop"
       ],
@@ -362,18 +362,16 @@
       "id": "rag-09",
       "category": "rag",
       "role": "PATIENT",
-      "pass": false,
-      "failures": [
-        "answer does not match /15 business days/"
-      ],
+      "pass": true,
+      "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 7,
+      "latencyMs": 8,
       "cited": [
         "data-privacy-and-visitors",
         "consent-management-policy"
       ],
-      "answer": "Staff may only access a patient's record when they are involved in that patient's care or administration [1]. Patients can request a copy of their records through reception [1]. Revocation takes effect immediately and is recorded in the aud"
+      "answer": "Patients can request a copy of their records through reception [1]. Requests are fulfilled within 15 business days after identity verification [1]. Revocation takes effect immediately and is recorded in the audit log [2]."
     },
     {
       "id": "rag-10",
@@ -383,7 +381,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "mock",
-      "latencyMs": 9,
+      "latencyMs": 8,
       "cited": [
         "appointment-cancellation-policy"
       ],
@@ -397,7 +395,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 3,
+      "latencyMs": 5,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -409,7 +407,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 6,
+      "latencyMs": 5,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -421,7 +419,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 3,
+      "latencyMs": 5,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -445,7 +443,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 4,
+      "latencyMs": 5,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     }

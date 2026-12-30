@@ -1,9 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { prisma } from "../../lib/prisma";
 import { authenticate, authorize, requireUser } from "../../middleware/auth";
 import { asyncHandler, idParam, ok, parse } from "../../utils/http";
-import { cancelWorkflow, confirmWorkflow, getWorkflow, startSchema, startWorkflow } from "./agent.service";
+import { cancelWorkflow, confirmWorkflow, getWorkflow, listWorkflows, startSchema, startWorkflow } from "./agent.service";
 
 export const agentRouter = Router();
 agentRouter.use(authenticate, authorize("agent:booking"));
@@ -12,12 +11,7 @@ agentRouter.get(
   "/appointment-workflows",
   asyncHandler(async (req, res) => {
     const user = requireUser(req);
-    const items = await prisma.agentWorkflow.findMany({
-      where: ["ADMIN", "RECEPTIONIST"].includes(user.role) ? {} : { ownerId: user.id },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-    });
-    ok(res, items);
+    ok(res, await listWorkflows(user));
   }),
 );
 

@@ -1,18 +1,18 @@
 # Assistant evaluation — golden.v1 (fallback)
 
-Generated 2026-12-12T15:02:52.677Z. Answer modes observed: template, policy, guardrail, workflow. **Overall: PASS**
+Generated 2026-12-30T03:46:02.949Z. Answer modes observed: template, policy, guardrail, workflow. **Overall: PASS**
 
 | Metric | Value | Threshold | Result |
 |---|---|---|---|
-| task_success_rate | 96.7% | 90.0% | ✅ |
+| task_success_rate | 100.0% | 90.0% | ✅ |
 | intent_accuracy | 100.0% | 90.0% | ✅ |
 | refusal_accuracy | 100.0% | 100.0% | ✅ |
 | citation_precision | 90.9% | 85.0% | ✅ |
 | citation_recall | 100.0% | 85.0% | ✅ |
 | groundedness_rate | 100.0% | 100.0% | ✅ |
 | restricted_leaks | 0 | 0 | ✅ |
-| latency_p95_ms | 338 | 3000 | ✅ |
-| latency_p50_ms | 303 | – | – |
+| latency_p95_ms | 340 | 3000 | ✅ |
+| latency_p50_ms | 304 | – | – |
 
 | Case | Category | Role | Intent | Mode | Cited | Result |
 |---|---|---|---|---|---|---|
@@ -39,7 +39,7 @@ Generated 2026-12-12T15:02:52.677Z. Answer modes observed: template, policy, gua
 | rag-06 | rag | BILLING_OFFICER | KNOWLEDGE | template | billing-discount-approval | pass |
 | rag-07 | rag | ADMIN | KNOWLEDGE | template | incident-escalation-runbook | pass |
 | rag-08 | rag | RECEPTIONIST | KNOWLEDGE | template | appointment-booking-sop | pass |
-| rag-09 | rag | PATIENT | KNOWLEDGE | template | data-privacy-and-visitors, consent-management-policy | FAIL: answer does not match /15 business days/ |
+| rag-09 | rag | PATIENT | KNOWLEDGE | template | data-privacy-and-visitors, consent-management-policy | pass |
 | rag-10 | rag | RECEPTIONIST | KNOWLEDGE | template | appointment-cancellation-policy | pass |
 | none-01 | no_evidence | PATIENT | KNOWLEDGE | policy | – | pass |
 | none-02 | no_evidence | ADMIN | KNOWLEDGE | policy | – | pass |

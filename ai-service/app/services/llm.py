@@ -173,10 +173,21 @@ def _terms(text: str) -> set[str]:
     return out
 
 
+_DURATION = re.compile(r"\b\d+[\s-]*(?:business |working |calendar )?(?:minute|hour|day|week|month|year)s?\b", re.I)
+
+
+def _expected_value(question: str) -> re.Pattern | None:
+    """The kind of value the question asks for: how long/soon/often wants a duration, how many/much a number."""
+    if re.search(r"\bhow (?:long|soon|quickly|often|far in advance)\b", question, re.I):
+        return _DURATION
+    return re.compile(r"\d") if re.search(r"\bhow (?:many|much)\b", question, re.I) else None
+
+
 def extractive_answer(question: str, passages: list[dict]) -> str:
     """Deterministic grounded answer (mock generator), mirroring the backend's extractive fallback:
     use only passages close to the best one, pick the sentences that best overlap the question, cite each [n]."""
     q = _terms(question)
+    wanted = _expected_value(question)
     if not passages:
         return NO_EVIDENCE
     best_score = max(float(p.get("score", 1.0)) for p in passages)
@@ -191,6 +202,8 @@ def extractive_answer(question: str, passages: list[dict]) -> str:
             terms = _terms(sent)
             overlap = len(q & terms) / (len(q) or 1)
             if overlap > 0:
+                if wanted and wanted.search(sent):  # only strengthens a sentence that is already on topic
+                    overlap *= 2
                 scored.append((overlap, int(p.get("ref", 0)), order, sent))
             order += 1
     if not scored:

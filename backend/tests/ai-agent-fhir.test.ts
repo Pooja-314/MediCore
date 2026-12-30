@@ -145,6 +145,20 @@ describe("FHIR & notifications", () => {
     expect((await api().get(`/api/v1/fhir/Patient/${noShare.id}`).set(await auth("admin"))).status).toBe(403);
   });
 
+  it("stops exposing a patient through FHIR search once the consent has expired", async () => {
+    const listed = async () => JSON.parse((await api().get("/api/v1/fhir/Patient?_count=100").set(await auth("admin"))).text).entry.map((e: any) => e.resource.id) as string[];
+    const id = (await listed())[0];
+    const where = { patientId_type: { patientId: id, type: "DATA_SHARING" as const } };
+    const { expiresAt } = await prisma.consent.findUniqueOrThrow({ where });
+    await prisma.consent.update({ where, data: { expiresAt: new Date(Date.now() - 1000) } });
+    try {
+      expect(await listed()).not.toContain(id);
+      expect((await api().get(`/api/v1/fhir/Patient/${id}`).set(await auth("admin"))).status).toBe(403);
+    } finally {
+      await prisma.consent.update({ where, data: { expiresAt } });
+    }
+  });
+
   it("maps lab results to Observations and exports via the mock adapter", async () => {
     const obs = JSON.parse((await api().get("/api/v1/fhir/Observation").set(await auth("nurse"))).text);
     expect(obs.entry.every((e: any) => e.resource.resourceType === "Observation")).toBe(true);

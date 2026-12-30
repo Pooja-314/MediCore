@@ -1,12 +1,12 @@
-import type { Request } from "express";
 import type { AgentWorkflow, Prisma, WorkflowState } from "@prisma/client";
+import { type Request } from "express";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
-import type { AuthUser } from "../../middleware/auth";
+import { type AuthUser } from "../../middleware/auth";
 import { ApiError } from "../../utils/http";
 import { addDays } from "../../utils/time";
-import { audit } from "../audit/audit.service";
 import { availableSlots, bookAppointment } from "../appointments/appointments.service";
+import { audit } from "../audit/audit.service";
 
 /**
  * Deterministic state machine for the appointment-booking agent (LangGraph-equivalent, documented trade-off).
@@ -29,7 +29,7 @@ const MAX_SEARCH_DAYS = 7;
 const MAX_SLOTS = 5;
 const MAX_BOOKING_ATTEMPTS = 3;
 
-type Slot = { doctorId: string; doctorName: string; department: string; start: string; end: string };
+type Slot = { doctorId: string; doctorName: string; department: string; start: string; end: string; };
 
 async function transition(wf: AgentWorkflow, to: WorkflowState, data: Prisma.AgentWorkflowUpdateInput = {}, note?: string) {
   const history = [...((wf.history as any[]) ?? []), { from: wf.state, to, at: new Date().toISOString(), ...(note ? { note } : {}) }];
@@ -153,4 +153,13 @@ export async function getWorkflow(user: AuthUser, id: string) {
   if (!wf) throw ApiError.notFound("Workflow");
   if (!canActOn(user, wf)) throw ApiError.forbidden();
   return wf;
+}
+
+export async function listWorkflows(user: AuthUser) {
+  const items = await prisma.agentWorkflow.findMany({
+    where: ["ADMIN", "RECEPTIONIST"].includes(user.role) ? {} : { ownerId: user.id },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
+  return items;
 }

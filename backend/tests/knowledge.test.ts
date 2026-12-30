@@ -1,3 +1,4 @@
+import { extractiveFallback } from "../src/modules/ai/ai.service";
 import { readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
@@ -112,5 +113,17 @@ describe("RAG assistant", () => {
     expect(r.body.data.citations.map((c: any) => c.slug)).not.toContain("billing-discount-approval");
     const none = await api().post("/api/v1/ai/chat").set(await auth("patient")).send({ message: "What is the policy on helicopter landing permits?" });
     expect(none.body.data).toMatchObject({ answer: NO_EVIDENCE, mode: "policy", citations: [] });
+  });
+});
+
+describe("extractive fallback", () => {
+  const passage = {
+    ref: 1, documentId: "d", slug: "parking", title: "Parking", chunkIndex: 0, score: 1,
+    text: "Staff review the parking permit list every morning. Any parking permit form goes to security. Lost parking permit cases go to security first. A new parking permit arrives within 6 working days.",
+  } as Parameters<typeof extractiveFallback>[0][number];
+
+  it("prefers a sentence with the kind of value the question asks for", () => {
+    expect(extractiveFallback([passage], "How long does a parking permit take?")).toContain("6 working days");
+    expect(extractiveFallback([passage], "Where does the parking permit form go?")).not.toContain("6 working days");
   });
 });

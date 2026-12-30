@@ -182,3 +182,12 @@ def test_prepare_response_matches_backend_contract_fixture(kclient):
     if os.getenv("UPDATE_FIXTURES") or not CONTRACT.exists():
         CONTRACT.write_text(json.dumps(body))
     assert body == json.loads(CONTRACT.read_text())
+
+
+def test_extractive_answer_prefers_the_kind_of_value_asked_for():
+    text = "Staff review the parking permit list every morning. Any parking permit form goes to security. " \
+        "Lost parking permit cases go to security first. A new parking permit arrives within 6 working days."
+    passages = [{"ref": 1, "title": "Parking", "score": 1.0, "text": text}]
+    assert "6 working days" in extractive_answer("How long does a parking permit take?", passages)
+    # A matching duration alone is not evidence
+    assert extractive_answer("How long is the CEO contract?", passages) == NO_EVIDENCE
