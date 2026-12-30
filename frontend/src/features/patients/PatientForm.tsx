@@ -11,7 +11,7 @@ export const patientSchema = z.object({
     .string()
     .min(1, "Date of birth is required")
     .refine((v) => new Date(v) <= new Date(), "Date of birth cannot be in the future"),
-  gender: z.enum(["MALE", "FEMALE", "OTHER", "UNKNOWN"], { errorMap: () => ({ message: "Select a gender" }) }),
+  gender: z.enum(["MALE", "FEMALE", "OTHER", "UNKNOWN"], { error: "Select a gender" }),
   phone: z.string().trim().regex(/^$|^[+\d][\d\s-]{6,19}$/, "Invalid phone number").optional(),
   email: z.string().trim().email("Invalid email").or(z.literal("")).optional(),
   address: z.string().max(300).optional(),

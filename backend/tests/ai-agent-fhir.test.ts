@@ -32,6 +32,12 @@ describe("AI assistant guardrails (deterministic evaluation set)", () => {
   it("redacts identifiers before text reaches a model", () => {
     expect(redact("Patient MRN-2026000001 asha@example.test +91 98765 43210")).toBe("Patient [mrn] [email] [phone]");
   });
+
+  it("redacts in linear time on hostile input", () => {
+    const started = Date.now();
+    redact("+".repeat(100_000));
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe("AI chat API", () => {
@@ -143,6 +149,20 @@ describe("FHIR & notifications", () => {
     const noShare = await prisma.patient.findFirstOrThrow({ where: { consents: { none: { type: "DATA_SHARING", status: "GRANTED" } } } });
     expect(body.entry.some((e: any) => e.resource.id === noShare.id)).toBe(false);
     expect((await api().get(`/api/v1/fhir/Patient/${noShare.id}`).set(await auth("admin"))).status).toBe(403);
+  });
+
+  it("stops exposing a patient through FHIR search once the consent has expired", async () => {
+    const listed = async () => JSON.parse((await api().get("/api/v1/fhir/Patient?_count=100").set(await auth("admin"))).text).entry.map((e: any) => e.resource.id) as string[];
+    const id = (await listed())[0];
+    const where = { patientId_type: { patientId: id, type: "DATA_SHARING" as const } };
+    const { expiresAt } = await prisma.consent.findUniqueOrThrow({ where });
+    await prisma.consent.update({ where, data: { expiresAt: new Date(Date.now() - 1000) } });
+    try {
+      expect(await listed()).not.toContain(id);
+      expect((await api().get(`/api/v1/fhir/Patient/${id}`).set(await auth("admin"))).status).toBe(403);
+    } finally {
+      await prisma.consent.update({ where, data: { expiresAt } });
+    }
   });
 
   it("maps lab results to Observations and exports via the mock adapter", async () => {

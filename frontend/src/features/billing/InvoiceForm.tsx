@@ -10,16 +10,16 @@ import { Alert, Button, Field } from "@/components/ui";
 
 export const invoiceSchema = z.object({
   patientId: z.string().uuid("Select a patient"),
-  taxRate: z.coerce.number().min(0).max(30),
+  taxRate: z.coerce.number<number>().min(0).max(30),
   items: z
-    .array(z.object({ description: z.string().trim().min(2, "Description required"), quantity: z.coerce.number().int().min(1, "Min 1"), unitPrice: z.coerce.number().min(0, "Must be ≥ 0") }))
+    .array(z.object({ description: z.string().trim().min(2, "Description required"), quantity: z.coerce.number<number>().int().min(1, "Min 1"), unitPrice: z.coerce.number<number>().min(0, "Must be ≥ 0") }))
     .min(1, "Add at least one line item"),
 });
-type Values = z.infer<typeof invoiceSchema>;
+type Values = z.input<typeof invoiceSchema>;
 
 export function InvoiceForm({ onSubmit }: { onSubmit: (v: any) => Promise<void> }) {
   const patients = useQuery({ queryKey: ["patients-picker", ""], queryFn: () => api<any>(`/patients${qs({ pageSize: 100 })}`) });
-  const { register, control, handleSubmit, watch, formState, setError } = useForm<Values>({
+  const { register, control, handleSubmit, watch, formState, setError } = useForm<Values, unknown, z.output<typeof invoiceSchema>>({
     resolver: zodResolver(invoiceSchema),
     defaultValues: { patientId: "", taxRate: 0, items: [{ description: "Consultation fee", quantity: 1, unitPrice: 500 }] },
   });

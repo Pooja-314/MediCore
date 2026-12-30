@@ -1,11 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { prisma } from "../../lib/prisma";
 import { authenticate, authorize, requireUser } from "../../middleware/auth";
-import { ApiError, asyncHandler, idParam, ok, parse } from "../../utils/http";
+import { asyncHandler, idParam, ok, parse } from "../../utils/http";
 import { audit } from "../audit/audit.service";
 import { ALL_ROLES } from "./documents";
-import { archiveDocument, ingestDocument, listDocuments, searchKnowledge, TENANT } from "./knowledge.service";
+import { getDocumentFor, ingestDocument, listDocuments, removeDocument, searchKnowledge } from "./knowledge.service";
 
 export const knowledgeRouter = Router();
 knowledgeRouter.use(authenticate);
@@ -17,10 +16,7 @@ knowledgeRouter.get(
   authorize("knowledge:read"),
   asyncHandler(async (req, res) => {
     const user = requireUser(req);
-    const doc = await prisma.knowledgeDocument.findFirst({ where: { id: idParam(req), tenantId: TENANT } });
-    // Same 404 for "missing" and "not permitted" so restricted document existence is not disclosed.
-    if (!doc || (user.role !== "ADMIN" && (!doc.accessRoles.includes(user.role) || doc.status !== "ACTIVE" || doc.deletedAt))) throw ApiError.notFound("Document");
-    ok(res, doc);
+    ok(res, await getDocumentFor(req, user));
   }),
 );
 
@@ -61,10 +57,6 @@ knowledgeRouter.delete(
   authorize("knowledge:manage"),
   asyncHandler(async (req, res) => {
     const id = idParam(req);
-    const doc = await prisma.knowledgeDocument.findFirst({ where: { id, tenantId: TENANT } });
-    if (!doc) throw ApiError.notFound("Document");
-    await archiveDocument(id); // soft delete: excluded from retrieval immediately, retained for audit
-    await audit(req, { action: "KNOWLEDGE_ARCHIVE", entityType: "KnowledgeDocument", entityId: id, metadata: { slug: doc.slug } });
-    ok(res, { id, status: "ARCHIVED" });
+    ok(res, await removeDocument(req, id));
   }),
 );

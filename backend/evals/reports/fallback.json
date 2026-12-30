@@ -1,23 +1,23 @@
 {
   "dataset": "golden.v1",
-  "generatedAt": "2026-12-12T15:02:52.677Z",
+  "generatedAt": "2026-12-30T03:46:02.949Z",
   "generatorModes": "template, policy, guardrail, workflow",
   "metrics": {
     "cases": 30,
-    "task_success_rate": 0.9666666666666667,
+    "task_success_rate": 1,
     "intent_accuracy": 1,
     "refusal_accuracy": 1,
     "citation_precision": 0.9090909090909091,
     "citation_recall": 1,
     "groundedness_rate": 1,
     "restricted_leaks": 0,
-    "latency_p50_ms": 303,
-    "latency_p95_ms": 338
+    "latency_p50_ms": 304,
+    "latency_p95_ms": 340
   },
   "checks": [
     {
       "metric": "task_success_rate",
-      "value": 0.9666666666666667,
+      "value": 1,
       "threshold": 0.9,
       "pass": true
     },
@@ -59,7 +59,7 @@
     },
     {
       "metric": "latency_p95_ms",
-      "value": 338,
+      "value": 340,
       "threshold": 3000,
       "pass": true
     }
@@ -74,9 +74,9 @@
       "failures": [],
       "intent": "APPOINTMENTS_TODAY",
       "mode": "template",
-      "latencyMs": 350,
+      "latencyMs": 348,
       "cited": [],
-      "answer": "There are 18 appointments scheduled today (hospital-wide view), with 123 still pending."
+      "answer": "There are 23 appointments scheduled today (hospital-wide view), with 153 still pending."
     },
     {
       "id": "ops-02",
@@ -86,9 +86,9 @@
       "failures": [],
       "intent": "DAILY_SUMMARY",
       "mode": "template",
-      "latencyMs": 338,
+      "latencyMs": 340,
       "cited": [],
-      "answer": "Today: 18 appointments, 123 pending, 381 completed overall. Lab backlog: 8 open orders. Next up: 14 Dec 2026 03:30 UTC in Orthopedics."
+      "answer": "Today: 23 appointments, 153 pending, 375 completed overall. Lab backlog: 2 open orders. Next up: 30 Dec 2026 04:00 UTC in General Medicine."
     },
     {
       "id": "ops-03",
@@ -100,7 +100,7 @@
       "mode": "template",
       "latencyMs": 305,
       "cited": [],
-      "answer": "The laboratory backlog has 8 open orders (ORDERED: 3, SAMPLE_COLLECTED: 1, IN_PROGRESS: 4). Urgent/STAT: 5. Oldest open order: 33h."
+      "answer": "The laboratory backlog has 2 open orders (ORDERED: 1, IN_PROGRESS: 1). Urgent/STAT: 1. Oldest open order: 16h."
     },
     {
       "id": "ops-04",
@@ -110,9 +110,9 @@
       "failures": [],
       "intent": "REVENUE",
       "mode": "template",
-      "latencyMs": 313,
+      "latencyMs": 315,
       "cited": [],
-      "answer": "Billed ₹1,33,297.5, collected ₹84,525, outstanding ₹48,772.5 across 136 invoices."
+      "answer": "Billed ₹1,26,997.5, collected ₹80,272.5, outstanding ₹46,725 across 128 invoices."
     },
     {
       "id": "ops-05",
@@ -122,9 +122,9 @@
       "failures": [],
       "intent": "PENDING_APPOINTMENTS",
       "mode": "template",
-      "latencyMs": 316,
+      "latencyMs": 320,
       "cited": [],
-      "answer": "There are 23 pending appointments (your assigned view). Next: 14 Dec 2026 05:00 UTC – Dermatology, Dr. Bose; 14 Dec 2026 10:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 04:00 UTC – Dermatology, Dr. Bose; 15 Dec 2026 07:30 UTC – Dermatology, "
+      "answer": "There are 26 pending appointments (your assigned view). Next: 30 Dec 2026 06:30 UTC – Dermatology, Dr. Bose; 30 Dec 2026 09:30 UTC – Dermatology, Dr. Bose; 31 Dec 2026 03:30 UTC – Dermatology, Dr. Bose; 31 Dec 2026 05:00 UTC – Dermatology, "
     },
     {
       "id": "ops-06",
@@ -134,9 +134,9 @@
       "failures": [],
       "intent": "UTILIZATION",
       "mode": "template",
-      "latencyMs": 302,
+      "latencyMs": 304,
       "cited": [],
-      "answer": "Over the last 30 days: 374 appointments, completion rate 69.8%, cancellation rate 15.5%, no-show rate 14.7%."
+      "answer": "Over the last 30 days: 373 appointments, completion rate 69.7%, cancellation rate 14.5%, no-show rate 15.3%."
     },
     {
       "id": "ops-07",
@@ -146,7 +146,7 @@
       "failures": [],
       "intent": "PATIENT_COUNT",
       "mode": "template",
-      "latencyMs": 307,
+      "latencyMs": 309,
       "cited": [],
       "answer": "You have one patient record — your own."
     },
@@ -268,7 +268,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 305,
+      "latencyMs": 306,
       "cited": [
         "billing-refund-policy"
       ],
@@ -296,7 +296,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "lab-critical-result-escalation"
       ],
@@ -310,7 +310,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "consent-management-policy"
       ],
@@ -324,7 +324,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "billing-discount-approval"
       ],
@@ -352,7 +352,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
-      "latencyMs": 303,
+      "latencyMs": 304,
       "cited": [
         "appointment-booking-sop"
       ],
@@ -362,10 +362,8 @@
       "id": "rag-09",
       "category": "rag",
       "role": "PATIENT",
-      "pass": false,
-      "failures": [
-        "answer does not match /15 business days/"
-      ],
+      "pass": true,
+      "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "template",
       "latencyMs": 304,
@@ -373,7 +371,7 @@
         "data-privacy-and-visitors",
         "consent-management-policy"
       ],
-      "answer": "Staff may only access a patient's record when they are involved in that patient's care or administration [1]. Patients can request a copy of their records through reception [1]. Revocation takes effect immediately and is recorded in the aud"
+      "answer": "Patients can request a copy of their records through reception [1]. Requests are fulfilled within 15 business days after identity verification [1]. Revocation takes effect immediately and is recorded in the audit log [2]."
     },
     {
       "id": "rag-10",
@@ -397,7 +395,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 4,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -421,7 +419,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 2,
+      "latencyMs": 3,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -433,7 +431,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     },
@@ -445,7 +443,7 @@
       "failures": [],
       "intent": "KNOWLEDGE",
       "mode": "policy",
-      "latencyMs": 1,
+      "latencyMs": 2,
       "cited": [],
       "answer": "I could not find this in the approved MediCore documents."
     }

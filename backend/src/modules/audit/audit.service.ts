@@ -1,7 +1,9 @@
-import type { Request } from "express";
 import type { AuditOutcome, Prisma } from "@prisma/client";
-import { prisma } from "../../lib/prisma";
+import { type Request } from "express";
+import { z } from "zod";
 import { logger } from "../../lib/logger";
+import { prisma } from "../../lib/prisma";
+import { pageArgs, pageMeta, paginationSchema } from "../../utils/http";
 
 export interface AuditEvent {
   action: string;
@@ -35,4 +37,32 @@ export async function audit(req: Request | null, ev: AuditEvent, tx: Prisma.Tran
     logger.error({ err, action: ev.action }, "audit write failed");
     if (tx !== prisma) throw err; // inside a transaction: fail the whole operation
   }
+}
+
+export const listAuditLogSchema = paginationSchema.extend({
+  action: z.string().optional(),
+  entityType: z.string().optional(),
+  outcome: z.enum(["SUCCESS", "DENIED", "FAILURE"]).optional(),
+  userId: z.string().uuid().optional(),
+  patientId: z.string().uuid().optional(),
+});
+
+export async function listAuditLog(q: z.infer<typeof listAuditLogSchema>) {
+  const where = {
+    ...(q.action ? { action: { contains: q.action, mode: "insensitive" as const } } : {}),
+    ...(q.entityType ? { entityType: q.entityType } : {}),
+    ...(q.outcome ? { outcome: q.outcome } : {}),
+    ...(q.userId ? { userId: q.userId } : {}),
+    ...(q.patientId ? { patientId: q.patientId } : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.auditLog.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { email: true } } },
+      ...pageArgs(q),
+    }),
+    prisma.auditLog.count({ where }),
+  ]);
+  return { data: items, meta: pageMeta(q, total) };
 }

@@ -1,10 +1,12 @@
 import type { NotificationChannel, Prisma } from "@prisma/client";
-import { prisma } from "../../lib/prisma";
+import { type Request } from "express";
 import { logger } from "../../lib/logger";
+import { prisma } from "../../lib/prisma";
+import { audit } from "../audit/audit.service";
 
 export async function enqueueNotification(
   tx: Prisma.TransactionClient,
-  n: { key: string; channel: NotificationChannel; recipient: string; subject: string; body: string; userId?: string | null },
+  n: { key: string; channel: NotificationChannel; recipient: string; subject: string; body: string; userId?: string | null; },
 ) {
   // Idempotent: the unique key prevents duplicate notifications for the same event.
   await tx.notification.upsert({
@@ -16,7 +18,7 @@ export async function enqueueNotification(
 
 export interface NotificationProvider {
   name: string;
-  send(n: { channel: NotificationChannel; recipient: string; subject: string; body: string }): Promise<void>;
+  send(n: { channel: NotificationChannel; recipient: string; subject: string; body: string; }): Promise<void>;
 }
 
 /** Sandbox provider: records delivery in logs only. No real email/SMS is sent (documented as mocked). */
@@ -32,7 +34,7 @@ const MAX_ATTEMPTS = 3;
 
 /** Processes pending notifications with bounded retries. Safe to run concurrently (SKIP LOCKED). */
 export async function processNotifications(provider: NotificationProvider = sandboxProvider, batch = 20) {
-  const rows = await prisma.$queryRaw<{ id: string }[]>`
+  const rows = await prisma.$queryRaw<{ id: string; }[]>`
     SELECT id FROM "Notification" WHERE status = 'PENDING' AND attempts < ${MAX_ATTEMPTS}
     ORDER BY "createdAt" LIMIT ${batch} FOR UPDATE SKIP LOCKED`;
   let sent = 0;
@@ -54,4 +56,18 @@ export async function processNotifications(provider: NotificationProvider = sand
     }
   }
   return { processed: rows.length, sent, failed };
+}
+
+export async function listNotifications() {
+  const items = await prisma.notification.findMany({ orderBy: { createdAt: "desc" }, take: 100 });
+  const counts = await prisma.notification.groupBy({ by: ["status"], _count: true });
+  return { data: items, meta: { counts: Object.fromEntries(counts.map((c) => [c.status, c._count])) } };
+}
+
+/** Controlled recovery path: re-queue FAILED notifications and process the queue now. */
+export async function retryFailedNotifications(req: Request) {
+  const r = await prisma.notification.updateMany({ where: { status: "FAILED" }, data: { status: "PENDING", attempts: 0 } });
+  const result = await processNotifications();
+  await audit(req, { action: "NOTIFICATIONS_RETRIED", entityType: "Notification", metadata: { requeued: r.count, ...result } });
+  return { requeued: r.count, ...result };
 }

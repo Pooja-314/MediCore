@@ -24,7 +24,9 @@ afterAll(() => Object.assign(env, { AI_SERVICE_URL: original.url, AI_SERVICE_TOK
 describe(`assistant evaluation (${golden.version})`, () => {
   it("meets every metric threshold", async () => {
     const report = await runEvals(golden);
-    writeReport(report, target ? "ai-service" : "fallback");
+    // A live-provider run gets its own file, so it can never be confused with the mock run.
+    const live = report.results.some((r) => r.mode === "live");
+    writeReport(report, target ? (live ? "ai-service-live" : "ai-service") : "fallback");
     const failing = report.results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.failures.join("; ")}`);
     expect(report.metrics.restricted_leaks).toBe(0);
     expect(report.checks.filter((c) => !c.pass), failing.join("\n")).toEqual([]);

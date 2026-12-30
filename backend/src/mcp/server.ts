@@ -14,7 +14,6 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 
 export interface McpConfig {
   apiUrl: string;
@@ -37,7 +36,7 @@ const proposeInput = z
   .refine((v) => v.doctorId || v.departmentId, "doctorId or departmentId is required");
 
 const schemaOf = (s: z.ZodTypeAny) => {
-  const schema = zodToJsonSchema(s, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;
+  const schema = z.toJSONSchema(s, { target: "draft-7", io: "input" }) as Record<string, unknown>;
   delete schema.$schema;
   return { type: "object", properties: {}, ...schema };
 };
