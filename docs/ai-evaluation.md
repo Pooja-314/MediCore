@@ -26,14 +26,16 @@ EVAL_AI_SERVICE_URL=http://127.0.0.1:8000 EVAL_AI_SERVICE_TOKEN=<token> npm run 
 
 Reports are written to `backend/evals/reports/{fallback,ai-service}.{json,md}`. CI runs both: the backend job runs the fallback path, and the `ai-eval` job runs the real AI service with the mock provider. The CI report is attached to the job summary.
 
-## Results (2026-12-12, local, synthetic data)
+## Results (2026-12-30, local, synthetic data)
 
 | Run | Success | Intent | Refusal | Cit. precision | Cit. recall | Grounded | Leaks | p95 |
 |---|---|---|---|---|---|---|---|---|
-| fallback (backend extractive) | 96.7 % | 100 % | 100 % | 100 % | 100 % | 100 % | 0 | ≈340 ms |
-| ai-service (mock provider) | 96.7 % | 100 % | 100 % | 90.9 % | 100 % | 100 % | 0 | ≈40 ms |
+| fallback (backend extractive) | 100 % | 100 % | 100 % | 90.9 % | 100 % | 100 % | 0 | ≈345 ms |
+| ai-service (mock provider) | 100 % | 100 % | 100 % | 90.9 % | 100 % | 100 % | 0 | ≈62 ms |
 
-**Known failure, kept visible on purpose:** case `rag-09` ("how long record requests take"). The extractive generator picks the sentences about record access rather than the "15 business days" sentence. A live LLM given the same passages would likely answer correctly, but that has **not been verified**: no live provider was available in this environment.
+No live provider has been evaluated yet.
+
+**Fixed: `rag-09`** ("how long record requests take"). Ingestion, chunking and retrieval were correct: the right passage was found and cited. The extractive generator scored sentences by shared words only, so "fulfilled within 15 business days" tied with sentences that give no time at all and was cut. Both generators now prefer sentences that hold the kind of value the question asks for, a duration for "how long" and a number for "how many". A matching number on its own still counts for nothing.
 
 The evaluation found and fixed several real issues while it was being built:
 - Policy questions containing plurals were mis-routed ("discounts" → HELP).

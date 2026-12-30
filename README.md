@@ -6,6 +6,12 @@ MediCore is a hospital operations platform built as an assessment MVP. Staff man
 
 ---
 
+## Problem
+
+Hospital staff need the same patient record for different reasons, and most of them should see only part of it. MediCore combines scheduling, clinical notes, laboratory and billing with access rules, consent and an audit trail on every read.
+
+**Demonstration video:** not published yet. The recording script is in [docs/demo-script.md](docs/demo-script.md); add the YouTube link here after uploading.
+
 ## 1. Project overview
 | Capability | Where |
 |---|---|
@@ -166,9 +172,9 @@ All services drop Linux capabilities, set `no-new-privileges`, have resource lim
 
 ## 17. Testing
 ```bash
-cd backend    && npm test        # 17 files / 132 tests (needs TEST_DATABASE_URL → local *_test DB with pgvector)
+cd backend    && npm test        # 17 files / 134 tests (needs TEST_DATABASE_URL → local *_test DB with pgvector)
 cd backend    && npm run eval    # golden-set evaluation (also part of npm test)
-cd ai-service && pytest -q       # 61 tests (forced mock provider, fake HTTP transports)
+cd ai-service && pytest -q       # 62 tests (forced mock provider, fake HTTP transports)
 cd frontend   && npm test        # 18 tests
 cd frontend   && npm run e2e:build && npm run e2e   # 13 Playwright journeys (local disposable DB; PW_CHROME_PATH optional)
 ```
@@ -209,3 +215,24 @@ See `docs/limitations.md` and the honest status of each assessment in `docs/asse
 - Live LLM answers are implemented and tested against fake HTTP providers. **They have not been verified against a real provider, because that needs your API key.**
 - The Docker images have not been built in my workspace (Docker Hub is blocked there). The CI `docker` job failed on its first GitHub run; the fix is on this branch and has not been observed passing yet.
 - Incident simulations and a backup/restore drill were **executed** locally (`docs/incidents/drill-report.md`, `docs/backup-restore.md`); branch protection, staging and scheduled backups are owner tasks.
+
+## Evaluation results
+
+| Run | Cases passed | Restricted documents leaked | What it shows |
+|---|---:|---:|---|
+| Backend fallback | 30/30 | 0 | Rules and retrieval without any AI service |
+| AI service, **mock** model | 30/30 | 0 | The full pipeline without a real model |
+| AI service, **live** model | not run yet | – | Needs a provider key |
+
+A live run (`EVAL_AI_SERVICE_URL=… EVAL_AI_SERVICE_TOKEN=… npm run eval` in `backend/`) writes its own `ai-service-live` report, so it cannot be mistaken for the mock one.
+
+## What is simulated
+
+| Area | Status | What it really does |
+|---|---|---|
+| Appointments, records, laboratory, billing, consent, audit | Real | PostgreSQL. All patients are fictional. |
+| Notifications | **Simulated** | Logged, not delivered |
+| FHIR | Local facade | FHIR-shaped responses. Not tested against an external server. |
+| LLM | **Simulated** by default | Deterministic mock, labelled as such in the interface |
+| Embeddings | **Simulated** by default | Word hashing. It matches words, not meaning. |
+| Booking agent | Real workflow | A state machine that needs human approval |
