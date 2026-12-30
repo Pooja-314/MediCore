@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
+import type { Prisma } from "@prisma/client";
 import { env } from "../../config/env";
 import { authenticate, authorize, requireUser } from "../../middleware/auth";
 import { ApiError, asyncHandler, idParam, ok, parse } from "../../utils/http";
@@ -78,7 +79,7 @@ aiRouter.post(
     const parsed = tool.input.safeParse(req.body?.arguments ?? {});
     if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid tool arguments", parsed.error.flatten());
     const r = await runTool(user, name, parsed.data);
-    await audit(req, { action: "AI_TOOL_INVOKED", entityType: "AiTool", entityId: name, metadata: { origin, args: parsed.data } });
+    await audit(req, { action: "AI_TOOL_INVOKED", entityType: "AiTool", entityId: name, metadata: { origin, args: parsed.data as Prisma.InputJsonObject } });
     ok(res, r);
   }),
 );
