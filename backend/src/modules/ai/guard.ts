@@ -27,7 +27,7 @@ export function checkMessage(text: string): GuardResult {
 /** Removes identifiers before text leaves the backend (data minimisation for model prompts). */
 export function redact(text: string): string {
   return text
-    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
+    .replace(/[\w.+-]{1,64}@[\w-]+\.[\w.]+/g, "[email]")
     .replace(/\bMRN-\d+\b/gi, "[mrn]")
     .replace(/\+?\d[\d\s-]{8,}\d/g, "[phone]")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[id]");

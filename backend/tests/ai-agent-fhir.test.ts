@@ -32,6 +32,12 @@ describe("AI assistant guardrails (deterministic evaluation set)", () => {
   it("redacts identifiers before text reaches a model", () => {
     expect(redact("Patient MRN-2026000001 asha@example.test +91 98765 43210")).toBe("Patient [mrn] [email] [phone]");
   });
+
+  it("redacts in linear time on hostile input", () => {
+    const started = Date.now();
+    redact("+".repeat(100_000));
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe("AI chat API", () => {
